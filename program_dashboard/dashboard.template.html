@@ -990,6 +990,9 @@ const BUG_CLOSED = DEFS.bugClosed || ["Done", "Ready for Deploy", "Closed", "Res
 const isOpenBug = b => !BUG_CLOSED.includes(b.s);
 const jqlName = x => /\s/.test(x) ? `"${x}"` : x;
 const BUG_CLOSED_IN = `status in (${BUG_CLOSED.map(jqlName).join(", ")})`, OPEN_BUG_JQL = `status not in (${BUG_CLOSED.map(jqlName).join(", ")})`;
+// A bug counts as CLOSED in the week of its Closed date (the Jira field Closed: verification passed). A bug that was resolved without it is not counted as closed, and there is no fall-back to the resolution date.
+const bugClosedDay = b => b.cl || null;
+const bugClosedRange = (from, to) => `cf[10099] >= "${iso(from)}" AND cf[10099] < "${iso(to)}"`;
 const DAY = 86400000;
 // Every threshold of the Needs Attention panel, with where it came from. Change a number here and the panel, its hover text and its notes follow.
 // The Issue Category values (field 10139) that make an epic an NFR epic, in addition to the label NFR.
@@ -2269,9 +2272,9 @@ function weekStarts() {
 }
 function bugSeries() {
   const bugs = backlogBugs(), weeks = weekStarts();
-  // Open at a week end: created before it and (open by status today, or closed with a resolution date on or after it). A bug closed by status with no resolution date has no
+  // Open at a week end: created before it and (open by status today, or closed with a Closed date on or after it). A bug closed by status with no Closed date has no
   // dated evidence of ever being open in this window, so it is left out of the line (see the data-quality note).
-  const cr = bugs.map(b => utc(b.cr)), rd = bugs.map(b => b.rd ? utc(b.rd) : null), isOpen = bugs.map(isOpenBug);
+  const cr = bugs.map(b => utc(b.cr)), rd = bugs.map(b => bugClosedDay(b) ? utc(bugClosedDay(b)) : null), isOpen = bugs.map(isOpenBug);
   return weeks.map(w => {
     const e = w + 7 * DAY;
     let created = 0, resolved = 0, open = 0;
@@ -2280,7 +2283,7 @@ function bugSeries() {
       if (!isOpen[i] && rd[i] != null && rd[i] >= w && rd[i] < e) resolved++;
       if (cr[i] < e && (isOpen[i] || (rd[i] != null && rd[i] >= e))) open++;
     }
-    return {w, created, resolved, open};
+    return {w, created, resolved, open};      // resolved: the bugs closed in the week (the name is kept; the page says Closed)
   });
 }
 const rangeJql = (field, from, to) => `${field} >= "${iso(from)}" AND ${field} < "${iso(to)}"`;
@@ -2300,9 +2303,9 @@ function placeLabels(cands, obstacles, maxX, limit = Infinity) {
 }
 // Bugs that are Done without a resolution date (imported as Done, never transitioned) cannot be placed on the weekly line; they are left out of it and named here.
 function bugNoDateNote() {
-  const list = backlogBugs().filter(b => !isOpenBug(b) && b.s !== "Removed" && !b.rd); if (!list.length) return "";
+  const list = backlogBugs().filter(b => !isOpenBug(b) && b.s !== "Removed" && !bugClosedDay(b)); if (!list.length) return "";
   const projs = [...new Set(list.map(b => b.p))].sort(), crs = list.map(b => b.cr).sort(), c0 = crs[0], c1 = crs[crs.length - 1];
-  return `${tlink(list.length.toLocaleString("en-US"), jiraBugs({extra: `${BUG_CLOSED_IN} AND resolution is EMPTY`}), `${nn(list.length, "bug", "bugs")} closed without a resolution date`)} ${esc(projs.join(", "))} ${list.length === 1 ? "bug" : "bugs"} created ${c0 === c1 ? c0 : `${c0} to ${c1}`} ${list.length === 1 ? "is" : "are"} Done without a resolution date and ${list.length === 1 ? "is" : "are"} left out of the weekly open line.`;
+  return `${tlink(list.length.toLocaleString("en-US"), jiraBugs({extra: `${BUG_CLOSED_IN} AND status != Removed AND cf[10099] is EMPTY`}), `${nn(list.length, "bug", "bugs")} with a closed status and no Closed date`)} ${esc(projs.join(", "))} ${list.length === 1 ? "bug" : "bugs"} created ${c0 === c1 ? c0 : `${c0} to ${c1}`} ${list.length === 1 ? "is" : "are"} Done without a resolution date and ${list.length === 1 ? "is" : "are"} left out of the weekly open line.`;
 }
 function renderBugs() {
   const sub = document.getElementById("bugs-sub"), kpis = document.getElementById("bug-kpis"), el = document.getElementById("bug-chart");
@@ -2312,12 +2315,13 @@ function renderBugs() {
     const nOpen = backlogBugs().filter(isOpenBug).length;
     const pkE = pk ? pk.w + 7 * DAY : 0;
     const s4 = bugSeries().slice(-4), net4 = s4.reduce((x, y) => x + y.resolved - y.created, 0), thin4 = s4.reduce((x, y) => x + y.created + y.resolved, 0) < MIN_N || nOpen < MIN_N;
-    sub.innerHTML = (pk ? `Open bugs ${tlink(nOpen.toLocaleString("en-US"), jiraBugs({extra: OPEN_BUG_JQL}), `${nn(nOpen, "open bug", "open bugs")} now\nFollows Projects, Teams and the Quality filters.`)}${thin4 || !net4 ? "" : `, ${Math.abs(net4).toLocaleString("en-US")} ${net4 > 0 ? "fewer" : "more"} than 4 weeks ago`}; peak ${tlink(pk.open.toLocaleString("en-US"), jiraBugs({extra: `created < "${iso(pkE)}" AND (${OPEN_BUG_JQL} OR resolutiondate >= "${iso(pkE)}")`}), `${pk.open} open at the end of the week of ${shortDate(pk.w)}`)} (week of ${shortDate(pk.w)}).` : state.projects.size ? "" : "No project is selected.") +
+    sub.innerHTML = (pk ? `Open bugs ${tlink(nOpen.toLocaleString("en-US"), jiraBugs({extra: OPEN_BUG_JQL}), `${nn(nOpen, "open bug", "open bugs")} now\nFollows Projects, Teams and the Quality filters.`)}${thin4 || !net4 ? "" : `, ${Math.abs(net4).toLocaleString("en-US")} ${net4 > 0 ? "fewer" : "more"} than 4 weeks ago`}; peak ${tlink(pk.open.toLocaleString("en-US"), jiraBugs({extra: `created < "${iso(pkE)}" AND (${OPEN_BUG_JQL} OR cf[10099] >= "${iso(pkE)}")`}), `${pk.open} open at the end of the week of ${shortDate(pk.w)}`)} (week of ${shortDate(pk.w)}).` : state.projects.size ? "" : "No project is selected.") +
       defs(howBody({id: "bug",
-    bl: `Use this to see whether the open bug backlog is growing or shrinking. The charts show bugs created, resolved and open, week by week.`,
+    bl: `Use this to see whether the open bug backlog is growing or shrinking. The charts show bugs created, closed and open, week by week.`,
     defs: [
       ["Open", `a bug is open while its status is not Done, Ready for Deploy, Closed, Resolved or Removed. Validation counts as open.`],
-      ["Open at a week end", `created before that week end, and either open today or resolved on or after it.`],
+      ["Closed", `a bug counts as closed in the week of its Closed date, the Jira field Closed: verification passed. A bug that was resolved without it is not counted as closed, and the resolution date is not used in its place. The status must also be Done, Ready for Deploy, Closed, Resolved or Removed.`],
+      ["Open at a week end", `created before that week end, and either open today or closed on or after it. A bug with a closed status and no Closed date is left out of the line.`],
       ["Weeks", `the last ${WEEKS}, starting Monday. A dashed bar is the running week.`]
     ],
     left: `${{no: "Accessibility bugs are excluded, as in the weekly email.", all: "Accessibility bugs are included.", yes: "Only accessibility bugs are counted."}[state.ax]} ${bugNoDateNote()}`,
@@ -2329,7 +2333,7 @@ function renderBugs() {
   }
   const clear = () => { legend.innerHTML = ""; cap.innerHTML = ""; document.getElementById("bug-data").innerHTML = ""; };
   if (!state.projects.size) {
-    kpiCards(kpis, ["Open Bugs", "Open P1 and P2", "Created, Last 4 Weeks", "Resolved, Last 4 Weeks", "Net Backlog Change"].map(l => ({v: "–", l, s: "No project is selected"}))); clear(); document.getElementById("bug-table").innerHTML = ""; document.getElementById("bug-tglbar").innerHTML = "";
+    kpiCards(kpis, ["Open Bugs", "Open P1 and P2", "Created, Last 4 Weeks", "Closed, Last 4 Weeks", "Net Backlog Change"].map(l => ({v: "–", l, s: "No project is selected"}))); clear(); document.getElementById("bug-table").innerHTML = ""; document.getElementById("bug-tglbar").innerHTML = "";
     el.innerHTML = `<div class="empty">${whyEmpty("bugs")}</div>`; return;
   }
   const bugs = backlogBugs(), open = bugs.filter(isOpenBug);
@@ -2342,7 +2346,7 @@ function renderBugs() {
     {v: tlink(p12, jiraBugs({extra: `${OPEN_BUG_JQL} AND priority in (P1, P2)`}), `${nn(p12, "open P1 or P2 bug", "open P1 or P2 bugs")} now`), l: "Open P1 and P2",
      s: open.length >= MIN_N ? `${pct(p12, open.length)}% of open bugs` : open.length ? `${p12} of ${open.length} open bugs` : "none open"},
     {v: tlink(created4, jiraBugs({extra: rangeJql("created", from4, to4)}), `${nn(created4, "bug", "bugs")} created in the last 4 weeks\nIncluding the running week.`), l: "Created, Last 4 Weeks", s: ""},
-    {v: tlink(resolved4, jiraBugs({extra: `${rangeJql("resolutiondate", from4, to4)} AND ${BUG_CLOSED_IN}`}), `${nn(resolved4, "bug", "bugs")} resolved in the last 4 weeks\nIncluding the running week.`), l: "Resolved, Last 4 Weeks", s: ""},
+    {v: tlink(resolved4, jiraBugs({extra: `${bugClosedRange(from4, to4)} AND ${BUG_CLOSED_IN}`}), `${nn(resolved4, "bug", "bugs")} closed in the last 4 weeks\nIncluding the running week.`), l: "Closed, Last 4 Weeks", s: ""},
     {v: thin ? "–" : tipFocus(net === 0 ? "0" : `${net > 0 ? "▼" : "▲"} ${Math.abs(net).toLocaleString("en-US")}`, net > 0 ? `${nn(net, "fewer open bug", "fewer open bugs")} than 4 weeks ago` : net < 0 ? `${nn(-net, "more open bug", "more open bugs")} than 4 weeks ago` : "No change in open bugs over 4 weeks"), l: "Net Backlog Change", s: thin ? "too few bugs to call a direction" : ""},
   ];
   kpiCards(kpis, cards);
@@ -2374,7 +2378,7 @@ function renderBugs() {
   gt += `<text x="${pts[pts.length - 1][0] + 9}" y="${pts[pts.length - 1][1] + 4}" font-size="12" font-weight="600" fill="#21212B">${lastS.open.toLocaleString("en-US")} open</text>`;
   series.forEach((s, i) => { const e = s.w + 7 * DAY, cxx = pl + slot * i + slot / 2;
     gt += ga(`<rect class="hit" x="${cxx - slot / 2}" y="${ptT - 10}" width="${slot}" height="${Ht - ptT - pbT + 10}" fill="transparent"/>`,
-      jiraBugs({extra: `created < "${iso(e)}" AND (${OPEN_BUG_JQL} OR resolutiondate >= "${iso(e)}")`}), `Week of ${shortDate(s.w)}${i === series.length - 1 ? " (running)" : ""}\n${s.open.toLocaleString("en-US")} open at week end${s === pk ? "\nPeak of the last " + WEEKS + " weeks" : ""}`); });
+      jiraBugs({extra: `created < "${iso(e)}" AND (${OPEN_BUG_JQL} OR cf[10099] >= "${iso(e)}")`}), `Week of ${shortDate(s.w)}${i === series.length - 1 ? " (running)" : ""}\n${s.open.toLocaleString("en-US")} open at week end${s === pk ? "\nPeak of the last " + WEEKS + " weeks" : ""}`); });
   // bottom panel: created and resolved per week
   const Hb = 210, ptB = 32, pbB = 34, sl = niceScale(Math.max(...series.map(s => Math.max(s.created, s.resolved)))), yb = v => ptB + (Hb - ptB - pbB) * (1 - v / sl.max), base0 = yb(0);
   let gb = "", gbAx = "";
@@ -2389,22 +2393,22 @@ function renderBugs() {
     gb += ga(`<rect x="${cx - bw - 1}" y="${yb(s.created)}" width="${bw}" height="${base0 - yb(s.created)}" fill="#868B97"${running ? ' stroke="#4A4F57" stroke-dasharray="3 2"' : ""}/>` + lab(s.created, cx - bw / 2 - 1, yC - nC, "#3B3F4A"),
       jiraBugs({extra: rangeJql("created", s.w, s.w + 7 * DAY)}), `${wk}\n${s.created.toLocaleString("en-US")} created`);
     gb += ga(`<rect x="${cx + 1}" y="${yb(s.resolved)}" width="${bw}" height="${base0 - yb(s.resolved)}" fill="#009E70"${running ? ' stroke="#007C58" stroke-dasharray="3 2"' : ""}/>` + lab(s.resolved, cx + bw / 2 + 1, yR - nR, "#007C58"),
-      jiraBugs({extra: `${rangeJql("resolutiondate", s.w, s.w + 7 * DAY)} AND ${BUG_CLOSED_IN}`}), `${wk}\n${s.resolved.toLocaleString("en-US")} resolved`);
+      jiraBugs({extra: `${bugClosedRange(s.w, s.w + 7 * DAY)} AND ${BUG_CLOSED_IN}`}), `${wk}\n${s.resolved.toLocaleString("en-US")} closed`);
     if ((series.length - 1 - i) % every === 0) gb += `<text x="${cx}" y="${base0 + 16}" text-anchor="middle" font-size="11" fill="#4A4F57">${shortDate(s.w)}</text>`;
   });
   // each panel: its title as HTML above, the y axis pinned on the left, the plot scrolling sideways on narrow cards
   const panel = (title, ax, plot, H, label) => `<div class="bpanel"><div class="ptitle">${title}</div><div class="pwrap"><svg class="yax" viewBox="0 0 ${pl} ${H}" width="${pl}" height="${H}" aria-hidden="true" focusable="false">${ax}</svg><div class="chartscroll"><svg class="plot" viewBox="${pl} 0 ${Wb - pl} ${H}" width="${Wb - pl}" height="${H}" role="img" aria-label="${label}">${plot}</svg></div></div></div>`;
   el.innerHTML = panel("Open at Week End", gtAx, gt, Ht, `Open bugs at each week end, now ${open.length}. Weekly values are in the data table below.`) +
-    panel("Created and Resolved per Week", gbAx, gb, Hb, "Bugs created and resolved per week. Weekly values are in the data table below.");
+    panel("Created and Closed per Week", gbAx, gb, Hb, "Bugs created and closed per week. Weekly values are in the data table below.");
   { const scs = [...el.querySelectorAll(".chartscroll")];          // opens on the latest weeks; the two plots scroll together
     scs.forEach(cs => { cs.scrollLeft = cs.scrollWidth; cs.addEventListener("scroll", () => scs.forEach(o => { if (o !== cs && o.scrollLeft !== cs.scrollLeft) o.scrollLeft = cs.scrollLeft; })); }); }
   legend.innerHTML =
     `<span style="color:#868B97"><i class="box"></i><span style="color:var(--muted)">Created per Week</span></span>` +
-    `<span style="color:#009E70"><i class="box"></i><span style="color:var(--muted)">Resolved per Week</span></span>`;
+    `<span style="color:#009E70"><i class="box"></i><span style="color:var(--muted)">Closed per Week</span></span>`;
   cap.textContent = `Weeks start Monday; dashed bars are the running week.` + (Object.keys(PROJ_RULES).some(noBugs) ? ` ${Object.keys(PROJ_RULES).filter(noBugs).join(", ")} bugs are not part of this section: ${Object.keys(PROJ_RULES).filter(noBugs).join(", ")} counts here through its epics on the CXone releases only.` : "");
-  dataTable("bug-data", "Bugs created, resolved and open per week", ["Week Starting", "Created", "Resolved", "Open at Week End"],
+  dataTable("bug-data", "Bugs created, closed and open per week", ["Week Starting", "Created", "Closed", "Open at Week End"],
     series.map(s => [shortDate(s.w), tlink(s.created, jiraBugs({extra: rangeJql("created", s.w, s.w + 7 * DAY)}), `${nn(s.created, "bug", "bugs")} created, week of ${shortDate(s.w)}`),
-      tlink(s.resolved, jiraBugs({extra: `${rangeJql("resolutiondate", s.w, s.w + 7 * DAY)} AND ${BUG_CLOSED_IN}`}), `${nn(s.resolved, "bug", "bugs")} resolved, week of ${shortDate(s.w)}`), s.open]));
+      tlink(s.resolved, jiraBugs({extra: `${bugClosedRange(s.w, s.w + 7 * DAY)} AND ${BUG_CLOSED_IN}`}), `${nn(s.resolved, "bug", "bugs")} closed, week of ${shortDate(s.w)}`), s.open]));
   renderBugTable(open);
 }
 function noPriNote(open) {                                      // the total counts every open bug; the columns show P1 to P4 only
@@ -2471,7 +2475,7 @@ function renderBugTable(open) {
   const cell = (n, extra, p, pri, t) => n ? tlink(n, jiraBugs({projects: p ? [p] : undefined, ...(t ? {teams: new Set([t])} : {}), extra: `${OPEN_BUG_JQL}${extra ? " AND " + extra : ""}`}), `${nn(n, `open ${pri ? pri + " " : ""}bug`, `open ${pri ? pri + " " : ""}bugs`)}, ${p || "All Selected"}${t ? ", " + t : ""}`) : `<span class="muted">0</span>`;
   // Trend, 2 weeks: open bugs today against open bugs at the end of the day 14 days ago, by the chart's own rule (created before it and open by status today, or closed on or after it)
   const all = backlogBugs(), then = asOfDay() - 13 * DAY, thenIso = iso(then), teamOf = b => b.tm || NO_TEAM;
-  const openThen = (p, t) => all.filter(b => (!p || b.p === p) && (!t || teamOf(b) === t) && utc(b.cr) < then && (isOpenBug(b) || (b.rd && utc(b.rd) >= then))).length;
+  const openThen = (p, t) => all.filter(b => (!p || b.p === p) && (!t || teamOf(b) === t) && utc(b.cr) < then && (isOpenBug(b) || (bugClosedDay(b) && utc(bugClosedDay(b)) >= then))).length;
   const trend = (n, p, t) => {
     const t0 = openThen(p, t), d = n - t0, col = d > 0 ? "var(--red)" : d < 0 ? "#007C58" : "var(--muted)", sym = d > 0 ? "▲ +" : d < 0 ? "▼ −" : "";
     // the cell is only the symbol and the change; the two counts it comes from sit in the hover text and the screen-reader text (today's count is the linked Total beside it)
@@ -2483,7 +2487,7 @@ function renderBugTable(open) {
   const nb = xtNodes(), roots = projects.map(p => {
     const pn = nb.add("project", p, null, {project: p, list: open.filter(b => b.p === p)});
     // the teams with an open bug now or two weeks ago (the Trend column needs both), alphabetical, (No Team) last
-    const teams = new Set(all.filter(b => b.p === p && (isOpenBug(b) || (utc(b.cr) < then && b.rd && utc(b.rd) >= then))).map(teamOf));
+    const teams = new Set(all.filter(b => b.p === p && (isOpenBug(b) || (utc(b.cr) < then && bugClosedDay(b) && utc(bugClosedDay(b)) >= then))).map(teamOf));
     [...teams].sort(byTeamName).forEach(t => nb.add("team", t, pn, {project: p, team: t, list: pn.list.filter(b => teamOf(b) === t)}));
     return pn; });
   const x = xtTable({id: "bugs", roots, cls: "bugxt", caption: "Open bugs by project, team and priority, with the change in open bugs over the last two weeks.", first: "Project and Team",
@@ -4916,8 +4920,8 @@ function mergeDelta(nodes, axKeys) {
       if ("customfield_10329" in f) put("sf", f.customfield_10329 ? 1 : 0);
       if (!old || "reporter" in f || "customfield_10329" in f) { if (b.rb || b.sf) b.cfb = 1; else delete b.cfb; }       // a customer-found bug: reported by the CFB account or linked to a Salesforce case
       const day = x => x ? ilDate(String(x).replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) : null;
-      if (b.cfb) { if ("customfield_10099" in f) put("cl", day(f.customfield_10099)); if ("customfield_10051" in f) put("rtd", day(f.customfield_10051)); }
-      else { delete b.cl; delete b.rtd; }
+      if ("customfield_10099" in f) put("cl", day(f.customfield_10099));      // the Closed date is kept for every bug
+      if (b.cfb) { if ("customfield_10051" in f) put("rtd", day(f.customfield_10051)); } else delete b.rtd;      // the Ready to Deploy date only matters for a customer-found bug
       if ("customfield_10055" in f) put("rg", optVal(f.customfield_10055) === "Yes" ? 1 : 0);
       if ("customfield_10068" in f) put("inc", f.customfield_10068);
       if (b.cfb && !BUG_CLOSED.includes(status) && f.updated) b.ud = String(f.updated).slice(0, 10);       // last update of open customer-found bugs

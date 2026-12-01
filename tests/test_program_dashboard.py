@@ -41,6 +41,10 @@ def test_closed_date_is_the_israel_local_day_and_a_salesforce_case_makes_a_cfb()
                                        "resolution": {"name": "Fixed"}, BD.CLOSED_FIELD: "2026-01-28T09:31:00.000+0200", "reporter": {"accountId": "someone-else"}}}
     other = BD.bug_record(base, "AAA", set())
     assert "cfb" not in other                                                           # neither the CFB account nor a Salesforce case
+    assert other["cl"] == "2026-01-28" and "rtd" not in other                           # the Closed date is kept for EVERY bug (the Quality section counts a bug as closed on it); the Ready to Deploy date only for a CFB
+    no_closed = {"key": "AAA-2", "fields": {**base["fields"], BD.CLOSED_FIELD: None}}
+    assert "cl" not in BD.bug_record(no_closed, "AAA", set())                           # resolved without verification: no Closed date, and the resolution date is not put in its place
+    assert BD.bug_record(no_closed, "AAA", set())["rd"] == "2026-01-19"
     base["fields"][BD.SF_FIELD] = "SFCASE-0001"
     b = BD.bug_record(base, "AAA", set())
     assert b["cfb"] == 1 and b["sf"] == 1 and "rb" not in b and b["cl"] == "2026-01-28" and b["rd"] == "2026-01-19"
