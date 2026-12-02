@@ -979,7 +979,7 @@ const CLASS = {                                               // workflow-status
   notStarted: ["Candidate", "New", "In Definition", "Ready for Dev"],
 };
 const MIN_N = 5;                                              // no percentile, share or trend under 5 items
-const EDCT_MIN_N = 1;                                         // the EDCT average (tile and Efficiency chart) is shown from one epic: owner decision, MIN_N does not apply to it
+const EDCT_MIN_N = MIN_N;                                     // the EDCT average (tile and Efficiency chart) needs 5 epics, the same as the AI share: owner decision 2026-12-02 (it was shown from one epic before)
 const NO_TEAM = "(No Team)";
 const EMPTY_SHORT = "Nothing to show for this selection.";
 const CFB_RESOLUTIONS = ["Fixed", "Fixed - Config"];
@@ -1598,7 +1598,7 @@ function renderStatus() {
   kpiCards(document.getElementById("kpis"), [
     ...deliveryTiles(rel, TB, tDone, paceLine),
     {k: to, c: "e", v: ms.edctN >= EDCT_MIN_N ? tlink(Math.round(ms.edctAvg), jiraMonth(mo, aiMonth, "edct"), `${nn(Math.round(ms.edctAvg), "day", "days")} average EDCT, last ${WINDOW_DAYS} days (${windowWords(mo)})\nAI-implemented epics only.`) : "–", l: "EDCT Days",
-     s: ms.edctN >= EDCT_MIN_N ? tipFocus("average of AI-implemented epics", `Average over ${nn(ms.edctN, "AI-implemented epic", "AI-implemented epics")} with an EDCT, resolved ${inWin}\nMaintenance excluded. The link also lists epics with no EDCT yet.`) : "no AI-implemented epics with an EDCT", x: f.edct && f.edct.t, xc: f.edct && f.edct.c},
+     s: ms.edctN >= EDCT_MIN_N ? tipFocus("average of AI-implemented epics", `Average over ${nn(ms.edctN, "AI-implemented epic", "AI-implemented epics")} with an EDCT, resolved ${inWin}\nMaintenance excluded. The link also lists epics with no EDCT yet.`) : (ms.edctN ? `fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT` : "no AI-implemented epics with an EDCT"), x: f.edct && f.edct.t, xc: f.edct && f.edct.c},
     {k: "Today", c: "q", v: tlink(open.length, jiraBugs({extra: OPEN_BUG_JQL}), `${nn(open.length, "open bug", "open bugs")} now\nFollows Projects, Teams and the Quality filters.`), l: "Open Bugs", s: `${AX_WORDS[state.ax]}${filtered ? "; Priority or CFB filter on" : ""}`, x: f.bugs && f.bugs.t, xc: f.bugs && f.bugs.c},
     {k: to, c: "a", v: ms.done >= MIN_N ? tlink(pct(ms.ai, ms.done) + "%", jiraMonth(mo, aiMonth), `${pct(ms.ai, ms.done)}% of epics resolved in the last ${WINDOW_DAYS} days were implemented by AI (${ms.ai} of ${ms.done})\n${AI_EXCL_TEXT} excluded.`) : "–", l: `Epics by AI${infoMark("ai-excl", "Maintenance and SOW excluded", `Excludes ${AI_EXCL_TEXT} epics: ${ms.excl} resolved ${inWin}.`)}`,
      s: ms.done ? `${tlink(ms.ai, jiraMonth(mo, aiMonth), `${nn(ms.ai, "epic", "epics")} implemented by AI, resolved ${inWin}\nFix versions ${DATA.releases[0]} to ${DATA.releases[DATA.releases.length - 1]}; ${AI_EXCL_TEXT} excluded.`)} of ${tlink(ms.done, jiraMonth(mo), `${nn(ms.done, "epic", "epics")} resolved ${inWin}\nFix versions ${DATA.releases[0]} to ${DATA.releases[DATA.releases.length - 1]}; ${AI_EXCL_TEXT} excluded.`)} resolved${ms.done < MIN_N ? ", too few for a share" : ""} · ${ms.done - ms.ai ? tlink(ms.done - ms.ai, jiraMonth(mo, AI_NOT), aiNotTip(ms.done - ms.ai, `resolved ${inWin}`)) : "0"} not AI${f.ai ? ` · ${f.ai}` : ""}` : `no epics resolved in the last ${WINDOW_DAYS} days`,
@@ -1677,20 +1677,20 @@ function renderEfficiency() {
   const rows = periods().map(mo => { const m = monthStats(mo); return {mo, n: m.edctN, avg: m.edctN >= EDCT_MIN_N ? m.edctAvg : null}; });
   const cur = rows[rows.length - 1], head = document.getElementById("eff-head"), cap = document.getElementById("eff-cap");
   document.getElementById("eff-sub").textContent = `AI-implemented epics, by resolution ${GRAN[state.gran].noun}.`;
-  monthChart("eff-chart", "eff-cap", "eff-data", rows, {value: r => r.avg == null ? null : Math.round(r.avg), sc: niceScale(Math.max(EDCT_TARGET, ...rows.map(r => r.avg || 0)) * 1.1), fmtv: v => String(v), fill: "#249A89", ink: "#1C7A6C", target: EDCT_TARGET, min: EDCT_MIN_N, empty: "No resolved epic implemented by AI has an EDCT yet.", href: r => jiraMonth(r.mo, " AND cf[15229] = Yes", "edct"), nHref: r => r.n ? jiraMonth(r.mo, " AND cf[15229] = Yes", "edct") : null,
+  monthChart("eff-chart", "eff-cap", "eff-data", rows, {value: r => r.avg == null ? null : Math.round(r.avg), sc: niceScale(Math.max(EDCT_TARGET, ...rows.map(r => r.avg || 0)) * 1.1), fmtv: v => String(v), fill: "#249A89", ink: "#1C7A6C", target: EDCT_TARGET, min: EDCT_MIN_N, href: r => jiraMonth(r.mo, " AND cf[15229] = Yes", "edct"), nHref: r => r.n ? jiraMonth(r.mo, " AND cf[15229] = Yes", "edct") : null,
     nTip: r => `${nn(r.n, "AI-implemented epic", "AI-implemented epics")} with an EDCT, resolved in ${pwords(r.mo)}`,
-    tip: r => r.avg == null ? `${pTip(r.mo)}\nNo AI-implemented epics with an EDCT, so no average is shown` : `${pTip(r.mo)}\nAverage EDCT ${Math.round(r.avg)} days\n${nn(r.n, "AI-implemented epic", "AI-implemented epics")} with an EDCT`, title: `Average EDCT days per ${GRAN[state.gran].noun}`, col: "Average EDCT Days"});
+    tip: r => r.avg == null ? `${pTip(r.mo)}\n${r.n ? `Fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT` : "No AI-implemented epics with an EDCT"}, so no average is shown` : `${pTip(r.mo)}\nAverage EDCT ${Math.round(r.avg)} days\n${nn(r.n, "AI-implemented epic", "AI-implemented epics")} with an EDCT`, title: `Average EDCT days per ${GRAN[state.gran].noun}`, col: "Average EDCT Days"});
   renderLimitedNotes();
   if (!state.projects.size) { head.innerHTML = ""; cap.innerHTML = ""; return; }
   const a = cur.avg == null ? null : Math.round(cur.avg), over = a == null ? 0 : a - EDCT_TARGET;
-  head.innerHTML = a == null ? `– <small>${pwords(cur.mo)} · no epics with an EDCT so far</small>`
+  head.innerHTML = a == null ? `– <small>${pwords(cur.mo)} · ${cur.n ? `fewer than ${EDCT_MIN_N} epics so far` : "no epics with an EDCT so far"}</small>`
     : `${a} days <small>${pwords(cur.mo)} so far · ${cur.n} ${epicWord(cur.n)} · ${over > 0 ? `${over} over` : "within"} the ≤${EDCT_TARGET} target</small>`;
   cap.innerHTML = defs(howBody({id: "eff",
     bl: `Use this to see whether AI-implemented epics finish inside the ${EDCT_TARGET}-day target. Each bar is the average EDCT of epics resolved in the ${GRAN[state.gran].noun}.`,
     defs: [
       ["EDCT (epic development cycle time)", `calendar days an epic ended in In Progress or Validation. Flagged days and the Done day are not counted.`],
       ["Included", `Done epics resolved in the period with Implemented by AI Agent set to Yes and an EDCT value.`],
-      ["Average", `the mean EDCT of those epics. It is shown from one epic; n= under a bar is the number of epics averaged.`]
+      ["Average", `the mean EDCT of those epics. None is shown for fewer than 5; n= under a bar is the number of epics averaged.`]
     ],
     left: `Epics in the Maintenance Issue Category, and epics not marked as AI.`,
     know: `Follows Projects and Teams. Cycle Time per Release also counts epics that AI did not implement, so the two are not comparable. The EDCT Days tile at the top is a different window: the last ${WINDOW_DAYS} days, not this chart's running ${GRAN[state.gran].noun}. * and the dashed outline mark the running ${GRAN[state.gran].noun}.`}));

@@ -298,18 +298,17 @@ def test_the_edct_and_ai_tiles_say_last_30_days_not_a_calendar_month():
     assert "const lastMonths" not in TEMPLATE and "function lastMonths(n = 4)" in TEMPLATE
 
 
-def test_the_edct_average_has_no_five_epic_minimum_and_the_ai_share_keeps_it():
-    """Owner decision: one Done epic contributes to the EDCT average (Efficiency chart, its head line and tooltip, the EDCT Days tile and its target line). The AI share and every percentile keep MIN_N."""
-    assert "const MIN_N = 5;" in TEMPLATE and "const EDCT_MIN_N = 1;" in TEMPLATE
+def test_the_edct_average_needs_five_epics_like_the_ai_share():
+    """Owner decision 2026-12-02: the EDCT average (Efficiency chart, its head line and tooltip, the EDCT Days tile and its target line) needs 5 epics, the same as the AI share. It was shown from one epic before."""
+    assert "const MIN_N = 5;" in TEMPLATE and "const EDCT_MIN_N = MIN_N;" in TEMPLATE         # one rule: the EDCT minimum is the shared one
     start = TEMPLATE.index("function renderEfficiency()")
     eff = TEMPLATE[start:TEMPLATE.index("function renderAdoption()", start)]
-    assert "MIN_N" not in eff.replace("EDCT_MIN_N", "")                                     # the Efficiency chart never reads the 5-epic constant
-    assert "min: EDCT_MIN_N" in eff and "fewer than" not in eff.lower() and "Fewer than" not in eff
-    assert "none is shown" not in BLOCKS["eff"].lower() and "fewer than" not in BLOCKS["eff"].lower() and "shown from one epic" in BLOCKS["eff"]
-    assert "None is shown for fewer than 5." in BLOCKS["ai"]                                 # the share keeps its rule and says so
-    # the tile and its target line use the same constant, never MIN_N
-    assert "ms.edctN >= MIN_N" not in TEMPLATE and TEMPLATE.count("ms.edctN >= EDCT_MIN_N") == 3
-    assert "only ${ms.edctN} epics, need" not in TEMPLATE
+    assert "min: EDCT_MIN_N" in eff and "shown from one epic" not in BLOCKS["eff"]
+    assert "None is shown for fewer than 5" in BLOCKS["eff"] and "None is shown for fewer than 5." in BLOCKS["ai"]
+    assert "Fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT" in eff and "fewer than ${EDCT_MIN_N} epics so far" in eff
+    # the tile and its target line use the same constant, never a literal
+    assert TEMPLATE.count("ms.edctN >= EDCT_MIN_N") == 3 and "ms.edctN >= 1" not in TEMPLATE
+    assert "fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT" in TEMPLATE
     # the shared monthChart: the placeholder and the empty text follow the chart's own minimum; the AI chart passes none and keeps MIN_N
     chart = TEMPLATE[TEMPLATE.index("function monthChart("):TEMPLATE.index("const defs = html")]
     assert "(o.min == null ? MIN_N : o.min) > 1" in chart and "o.empty ||" in chart
