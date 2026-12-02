@@ -221,12 +221,14 @@ def israel_date(ts: str | None) -> str | None:
 
 def bug_record(i: dict, proj: str, ax_keys: set) -> dict:
     """Compact bug row; absent keys mean false / empty. cfb = a customer-found bug: reported by the CFB account (rb) or linked to a Salesforce case (sf).
-    cl = the Israel-local date of the Closed field, kept for customer-found bugs only (the date a fixed CFB counts in a period)."""
+    cl = the Israel-local date of the Closed field, kept for every bug: a bug counts as closed in the week of its Closed date (verification passed); a bug resolved without it is not counted as closed.
+    rtd = the Ready to Deploy date, kept for customer-found bugs only."""
     f = i["fields"]
     b = {"k": i["key"], "p": proj, "cr": (f.get("created") or "")[:10],
          "s": (f.get("status") or {}).get("name")}
     for key, v in (("pr", (f.get("priority") or {}).get("name")),
                    ("rd", (f.get("resolutiondate") or "")[:10]),
+                   ("cl", israel_date(f.get(CLOSED_FIELD))),
                    ("rs", (f.get("resolution") or {}).get("name")),
                    ("tm", val(f.get("customfield_10098")))):
         if v:
@@ -244,9 +246,6 @@ def bug_record(i: dict, proj: str, ax_keys: set) -> dict:
             b["rb"] = 1
         if has_case:
             b["sf"] = 1
-        cl = israel_date(f.get(CLOSED_FIELD))
-        if cl:
-            b["cl"] = cl
         rtd = israel_date(f.get("customfield_10051"))
         if rtd:
             b["rtd"] = rtd

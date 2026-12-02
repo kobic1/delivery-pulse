@@ -528,6 +528,8 @@ class Gen:
                         b["rtd"] = b["rd"]
                     if is_open and r.random() < .6:
                         b["ud"] = self.d(today - dt.timedelta(days=r.randint(0, 15)))
+                if not b.get("cfb") and s == "Done" and "rd" in b and int(b["k"].split("-")[1]) % 10:      # every other Done bug has a Closed date too (verification passed), but one in ten does not (it was resolved without it): no random draw, so nothing else in the fixture moves
+                    b["cl"] = self.d(min(self.generated_day, dt.date.fromisoformat(b["rd"]) + dt.timedelta(days=int(b["k"].split("-")[1]) % 4)))
                 out.append(b)
         # a few fixed anchors so every table has a subject whatever the random draw gave
         out.sort(key=lambda b: -int(b["k"].split("-")[1]))

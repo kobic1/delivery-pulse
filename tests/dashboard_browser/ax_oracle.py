@@ -66,7 +66,7 @@ def fixture() -> dict:
             num = int(b["k"].split("-")[1])
             open_ = b["s"] not in CLOSED
             cr = dt.date.fromisoformat(b["cr"])
-            rd = dt.date.fromisoformat(b["rd"]) if b.get("rd") else None
+            rd = dt.date.fromisoformat(b["cl"]) if b.get("cl") else None      # closed on its Closed date (verification passed)
             interesting = (open_ and b.get("pr") in ("P1", "P2")) or (lo <= cr <= hi) or (rd is not None and lo <= rd <= hi) or (b.get("cfb") and num % 3 == 0)
             if interesting and num % 4 == 0 and not b.get("ax"):
                 b["ax"] = 1
@@ -158,8 +158,8 @@ def recount(data: dict, projects, teams, pri, cfb: str, ax: str) -> dict:
     for w in weeks:
         e = w + dt.timedelta(days=7)
         cr = {b["k"] for b in pool if w <= day(b["cr"]) < e}
-        rs = {b["k"] for b in pool if not opn(b) and b.get("rd") and w <= day(b["rd"]) < e}
-        op = {b["k"] for b in pool if day(b["cr"]) < e and (opn(b) or (b.get("rd") and day(b["rd"]) >= e))}
+        rs = {b["k"] for b in pool if not opn(b) and b.get("cl") and w <= day(b["cl"]) < e}
+        op = {b["k"] for b in pool if day(b["cr"]) < e and (opn(b) or (b.get("cl") and day(b["cl"]) >= e))}
         series.append({"w": w, "e": e, "created": cr, "resolved": rs, "open": op})
     last4 = series[-4:]
     open_now = {b["k"] for b in pool if opn(b)}
@@ -177,7 +177,7 @@ def recount(data: dict, projects, teams, pri, cfb: str, ax: str) -> dict:
     rows = []
     def row_of(label, p, team, sel, level):
         o = [b for b in sel if opn(b)]
-        n_then = sum(1 for b in sel if day(b["cr"]) < then and (opn(b) or (b.get("rd") and day(b["rd"]) >= then)))
+        n_then = sum(1 for b in sel if day(b["cr"]) < then and (opn(b) or (b.get("cl") and day(b["cl"]) >= then)))
         return {"label": label, "p": p, "team": team, "level": level, "open": {b["k"] for b in o}, "by": {k: {b["k"] for b in o if b.get("pr") == k} for k in PRIORITIES}, "d": len(o) - n_then}
     for p in [x for x in data["projects"] if x in projects and any(b["p"] == x for b in data["bugs"])] + [None]:
         sel = [b for b in pool if p is None or b["p"] == p]
@@ -186,7 +186,7 @@ def recount(data: dict, projects, teams, pri, cfb: str, ax: str) -> dict:
             continue
         # one row per team with an open bug now or two weeks ago (a bug carries one team; none is "(No Team)"), alphabetical, (No Team) last: the recount of the team level, no pod level
         tm = lambda b: b.get("tm") or "(No Team)"
-        teams = {tm(b) for b in sel if opn(b) or (day(b["cr"]) < then and b.get("rd") and day(b["rd"]) >= then)}
+        teams = {tm(b) for b in sel if opn(b) or (day(b["cr"]) < then and b.get("cl") and day(b["cl"]) >= then)}
         for t_ in sorted(teams, key=lambda x: (x == "(No Team)", x.lower())):
             rows.append(row_of(t_, p, t_, [b for b in sel if tm(b) == t_], "team"))
     return {"asof": asof, "pool": pool, "open": open_now, "p12": p12, "created4": created4, "resolved4": resolved4, "series": series, "peak": peak, "net": net, "thin": thin,
@@ -270,7 +270,7 @@ def check_view(F: dict, which: str, projects, teams, pri, cfb: str, ax: str, ext
         return [f"{tag} the page did not draw cleanly: {s.get('__error') or s['errors'][:2]}"]
     R = recount(data, projects, teams, pri, cfb, ax)
     tiles = {t["label"]: t for t in s["tiles"]}
-    if list(tiles) != ["Open Bugs", "Open P1 and P2", "Created, Last 4 Weeks", "Resolved, Last 4 Weeks", "Net Backlog Change"]:
+    if list(tiles) != ["Open Bugs", "Open P1 and P2", "Created, Last 4 Weeks", "Closed, Last 4 Weeks", "Net Backlog Change"]:
         return [f"{tag} the five Quality tiles are {list(tiles)}"]
     J_ = Judge(universe, tag, out)
     a = F["asof_fmt"] = R["asof"].isoformat()
@@ -286,8 +286,8 @@ def check_view(F: dict, which: str, projects, teams, pri, cfb: str, ax: str, ext
         out.append(f"{tag} Open P1 and P2 sub line '{t['sub']}', expected '{exp_sub}'")
     t = tiles["Created, Last 4 Weeks"]
     J_.link("Created tile", t["href"], R["created4"], t["value"], ax if links else None)
-    t = tiles["Resolved, Last 4 Weeks"]
-    J_.link("Resolved tile", t["href"], R["resolved4"], t["value"], ax if links else None)
+    t = tiles["Closed, Last 4 Weeks"]
+    J_.link("Closed tile", t["href"], R["resolved4"], t["value"], ax if links else None)
     net = tiles["Net Backlog Change"]["value"]
     exp_net = "–" if R["thin"] else "0" if R["net"] == 0 else f"{'▼' if R['net'] > 0 else '▲'} {abs(R['net'])}"
     if net.replace(",", "") != exp_net:
@@ -322,18 +322,18 @@ def check_view(F: dict, which: str, projects, teams, pri, cfb: str, ax: str, ext
                 out.append(f"{tag} the trend table lists the week {row['week']}, expected {d}")
                 continue
             J_.link(f"week {d} created", row["createdHref"], w["created"], row["created"], ax if links else None)
-            J_.link(f"week {d} resolved", row["resolvedHref"], w["resolved"], row["resolved"], ax if links else None)
+            J_.link(f"week {d} closed", row["resolvedHref"], w["resolved"], row["resolved"], ax if links else None)
             if num(row["open"]) != len(w["open"]):
                 out.append(f"{tag} week {d}: open at week end is {row['open']}, the recount gives {len(w['open'])}")
     # the marks of the chart: open at each week end, created, resolved (the series itself, with its links and hover text)
-    seen = {"open at week end": {}, "created": {}, "resolved": {}}
+    seen = {"open at week end": {}, "created": {}, "closed": {}}
     for m in s["marks"]:
-        mm = re.match(r"Week of (\d{4}-\d\d-\d\d)(?: \(running\))?\n([\d,]+) (open at week end|created|resolved)", m["tip"] or "")
+        mm = re.match(r"Week of (\d{4}-\d\d-\d\d)(?: \(running\))?\n([\d,]+) (open at week end|created|closed)", m["tip"] or "")
         if mm:
             seen[mm.group(3)][mm.group(1)] = (mm.group(2), m["href"])
     for w in R["series"]:
         d = w["w"].isoformat()
-        for kind, field in (("open at week end", "open"), ("created", "created"), ("resolved", "resolved")):
+        for kind, field in (("open at week end", "open"), ("created", "created"), ("closed", "resolved")):
             got = seen[kind].get(d)
             if not got:
                 out.append(f"{tag} the chart has no '{kind}' mark for the week {d}")
@@ -400,7 +400,7 @@ def _(t: T):
         if which == "var":
             t.check(len([b for b in ax if opn(b) and b.get("pr") in ("P1", "P2")]) >= 3, "var: at least three open P1 or P2 accessibility bugs")
             t.check(len([b for b in ax if day(b["cr"]) >= lo]) >= 5, "var: at least five accessibility bugs created in the last four weeks")
-            t.check(len([b for b in ax if b.get("rd") and day(b["rd"]) >= lo and not opn(b)]) >= 3, "var: at least three accessibility bugs resolved in the last four weeks")
+            t.check(len([b for b in ax if b.get("cl") and day(b["cl"]) >= lo and not opn(b)]) >= 3, "var: at least three accessibility bugs closed in the last four weeks")
             t.check(len([b for b in ax if opn(b) and b.get("cfb")]) >= 1, "var: an open customer-found accessibility bug")
             t.check(any("pr" not in b for b in ax) and any(b.get("pr") in ("P3", "P4") for b in ax), "var: accessibility bugs without a priority and with P3 or P4")
             t.check(len([b for b in ax if opn(b)]) >= 8, f"var: {len([b for b in ax if opn(b)])} open accessibility bugs")
@@ -833,7 +833,7 @@ MUTANTS = [
     ("a CFB regression: the CFB link clause dropped", [('if (state.cfb !== "all") jql += ` AND ${state.cfb === "yes" ? CFB_Q() : NOT_CFB_Q()}`;', '')], [cfb_problems]),
     ("a team row linking to its whole project (the team clause dropped from the link)", [("jiraBugs({projects: p ? [p] : undefined, ...(t ? {teams: new Set([t])} : {}), extra:", "jiraBugs({projects: p ? [p] : undefined, extra:")], [numbers_problems]),
     ("a team row with the trend of its project", [("(!t || teamOf(b) === t) && utc(b.cr) < then", "utc(b.cr) < then")], [numbers_problems]),
-    ("a team row that leaves out the bugs with no team", [("const teams = new Set(all.filter(b => b.p === p && (isOpenBug(b) || (utc(b.cr) < then && b.rd && utc(b.rd) >= then))).map(teamOf));", "const teams = new Set(all.filter(b => b.p === p && b.tm && (isOpenBug(b) || (utc(b.cr) < then && b.rd && utc(b.rd) >= then))).map(teamOf));")], [numbers_problems]),
+    ("a team row that leaves out the bugs with no team", [("const teams = new Set(all.filter(b => b.p === p && (isOpenBug(b) || (utc(b.cr) < then && bugClosedDay(b) && utc(bugClosedDay(b)) >= then))).map(teamOf));", "const teams = new Set(all.filter(b => b.p === p && b.tm && (isOpenBug(b) || (utc(b.cr) < then && bugClosedDay(b) && utc(bugClosedDay(b)) >= then))).map(teamOf));")], [numbers_problems]),
     ("a keyboard regression: the group redrawn without its focus", [('document.getElementById("f-ax").onchange = e => { state.ax = e.target.value; update({hold: holdSel(e.target)}); };', 'document.getElementById("f-ax").onchange = e => { state.ax = e.target.value; update(); document.activeElement.blur(); };')], [keyboard_problems]),
 ]
 
