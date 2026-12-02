@@ -4,10 +4,11 @@
 The fixture is fictitious and built so that every case is there (the open counts below are what the builder aims at, and the oracle recounts them from the bug records, never from the page's code):
   PMN 7 -> 14 (+7, +100%) fires | CXCO 14 -> 18 (+4, +29%) does not, under 5 more bugs | CXSUP 337 -> 354 (+17, +5%) does not, under 20% | CXWFM 25 -> 30 (+5, exactly +20%) fires
   WFM 0 -> 5 (from none) fires | CXINT 40 -> 47 (+7, +17.5%) does not | INT 30 -> 36 (+6, exactly +20%) fires.
-Every project also holds the traps of the count: a closed bug with no resolution date (counts as closed), a bug in Validation that has a resolution date (open), a bug created and closed inside the window (in neither count),
-a bug closed on the comparison day (closed by then) and one closed the day after (still open then), a bug created on the comparison day (open then).
+A bug is closed on its Closed date (verification passed), as in the Quality section, never on its resolution date. Every project also holds the traps of the count: a closed bug with no Closed date (counts as closed),
+a bug in Validation that has an old Closed date (reopened: open), a Done bug resolved before the comparison day but Closed after it (open then), a Done bug with a resolution date and no Closed date (closed, not "open until it was resolved"),
+a bug created and closed inside the window (in neither count), a bug closed on the comparison day (closed by then) and one closed the day after (still open then), a bug created on the comparison day (open then).
 Asserted: which projects fire, the counts in the row, the row text, the hover (rule, value, limit, source), the link's query, the accessible label, the group's name, count and severity, the summary chip, the Projects and Teams filters, and a seeded defect
-(the open count 14 days ago counts a Validation bug with a resolution date as closed) that this check must catch.
+(the open count 14 days ago counts a Validation bug with a Closed date as closed) and a second one (the count uses the resolution date instead of the Closed date) that this check must catch.
 
     python3 backlog_check.py [--live] [--only NAME]
 """
@@ -44,11 +45,13 @@ def fixture(data):
     day = lambda d: d.isoformat()
     bugs, n = [], [0]
 
-    def add(proj, cr, s, rd=None, tm=None):
+    def add(proj, cr, s, rd=None, tm=None, cl=None):
         n[0] += 1
         b = {"k": f"{proj}-{70000 + n[0]}", "p": proj, "cr": day(cr), "s": s, "pr": "P3", "tm": tm or ("Team Alpha" if proj == "PMN" else TEAMS[n[0] % 2])}
         if rd:
             b["rd"], b["rs"] = day(rd), "Fixed"
+        if cl:
+            b["cl"] = day(cl)
         bugs.append(b)
 
     for proj, (t, nn) in CASES.items():
@@ -59,16 +62,20 @@ def fixture(data):
             if i == 0:
                 add(proj, then, "In Progress")                                   # created on the comparison day: open then
             elif i == 1:
-                add(proj, then - dt.timedelta(days=30), "Validation", then - dt.timedelta(days=3))    # Validation with a resolution date: open
+                add(proj, then - dt.timedelta(days=30), "Validation", then - dt.timedelta(days=3), cl=then - dt.timedelta(days=3))    # Validation with an old Closed date (reopened): open
             else:
                 add(proj, then - dt.timedelta(days=20 + i), "New")
         for i in range(c):
-            add(proj, then - dt.timedelta(days=40 + i), "Done", then + dt.timedelta(days=1 if i == 0 else 9))   # closed after the comparison day: open then
+            if i == 0:
+                add(proj, then - dt.timedelta(days=40), "Done", then + dt.timedelta(days=1), cl=then + dt.timedelta(days=1))   # closed after the comparison day: open then
+            else:
+                add(proj, then - dt.timedelta(days=41), "Done", then - dt.timedelta(days=3), cl=then + dt.timedelta(days=9))  # resolved before the comparison day, Closed after it: open then
         for i in range(new):
             add(proj, then + dt.timedelta(days=1 + (i % 12)), "New")
-        add(proj, dt.date(2016, 7, 19), "Done")                                  # closed, no resolution date: closed
-        add(proj, then - dt.timedelta(days=50), "Done", then)                    # closed on the comparison day: closed by then
-        add(proj, then + dt.timedelta(days=2), "Done", then + dt.timedelta(days=5))   # created and closed inside the window
+        add(proj, dt.date(2016, 7, 19), "Done")                                  # closed, no resolution date and no Closed date: closed
+        add(proj, then - dt.timedelta(days=60), "Done", then + dt.timedelta(days=4))   # resolved after the comparison day, no Closed date: closed, so in neither count
+        add(proj, then - dt.timedelta(days=50), "Done", then, cl=then)           # closed on the comparison day: closed by then
+        add(proj, then + dt.timedelta(days=2), "Done", then + dt.timedelta(days=5), cl=then + dt.timedelta(days=5))   # created and closed inside the window
     data["bugs"] = bugs
     data["cfbx"] = {}
     return data
@@ -89,7 +96,7 @@ def oracle(data, projects=None, teams=None):
             for b in mine:
                 if dt.date.fromisoformat(b["cr"]) > d:
                     continue
-                if b["s"] in CLOSED and ("rd" not in b or dt.date.fromisoformat(b["rd"]) <= d):
+                if b["s"] in CLOSED and ("cl" not in b or dt.date.fromisoformat(b["cl"]) <= d):
                     continue
                 c += 1
             return c
@@ -170,7 +177,7 @@ def _(t: T):
         jql = urllib.parse.parse_qs(urllib.parse.urlparse(x["href"] or "").query).get("jql", [""])[0]
         t.check(jql == f'project in ({chr(34) + p + chr(34) if p == "INT" else p}) AND issuetype = Bug AND status not in (Done, "Ready for Deploy", Closed, Resolved, Removed)', f"{p}: the link asks for {jql!r}")
     t.check("a project whose open bugs now are at least 20% and at least 5 bugs higher than 14 days ago" in r["limits"], "the Limits and Thresholds text has no definition")
-    t.check("rebuilt from creation and resolution dates" in r["limits"], "the Limits and Thresholds text has no data limit")
+    t.check("rebuilt from creation and Closed dates" in r["limits"], "the Limits and Thresholds text has no data limit")
 
 
 @SUITE.test("a_percent_shown_on_a_row_is_never_below_the_limit_and_a_project_with_no_bugs_then_has_no_percent")
@@ -199,19 +206,36 @@ def _(t: T):
             t.check("cf%5B10098%5D" in (x["href"] or "") or "cf[10098]" in (x["href"] or ""), f"{team} {x['key']}: the link does not carry the team: {x['href']!r}")
 
 
-@SUITE.test("selftest_the_check_fails_when_a_validation_bug_with_a_resolution_date_counts_as_closed")
-def _(t: T):
+MARKER = "const openOn = (b, day) => b.cr <= day && !(BUG_CLOSED.includes(b.s) && (!bugClosedDay(b) || bugClosedDay(b) <= day));"
+
+
+def seeded(t: T, replacement: str, what: str):
+    """The page with the open-bug count broken in one way: the check must see the rows or a hover change."""
     src = ctx.template.read_text(encoding="utf-8")
-    marker = "const openOn = (b, day) => b.cr <= day && !(BUG_CLOSED.includes(b.s) && (!b.rd || b.rd <= day));"
-    if marker not in src:
+    if MARKER not in src:
         raise kit.Skip("this template has no open-bug count to break")
     with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as f:
-        f.write(src.replace(marker, "const openOn = (b, day) => b.cr <= day && !((BUG_CLOSED.includes(b.s) || b.rd) && (!b.rd || b.rd <= day));"))
+        f.write(src.replace(MARKER, replacement))
     url, data = page(Path(f.name))
     Path(f.name).unlink()
     r = load(url)
-    want = fires(oracle(data))
-    t.check(sorted(x["key"] for x in r["rows"]) != sorted(want) or any(f"{b} open now vs {a} on" not in x["tip"] for x in r["rows"] for a, b in [oracle(data)[x["key"]]]), "the check passed with the Validation bug counted as closed: it is blind")
+    want, counts = fires(oracle(data)), oracle(data)
+    t.check(sorted(x["key"] for x in r["rows"]) != sorted(want) or any(f"{b} open now vs {a} on" not in x["tip"] for x in r["rows"] for a, b in [counts[x["key"]]]), f"the check passed with {what}: it is blind")
+
+
+@SUITE.test("selftest_the_check_fails_when_a_validation_bug_with_a_closed_date_counts_as_closed")
+def _(t: T):
+    seeded(t, "const openOn = (b, day) => b.cr <= day && !((BUG_CLOSED.includes(b.s) || b.cl) && (!b.cl || b.cl <= day));", "the Validation bug with a Closed date counted as closed")
+
+
+@SUITE.test("selftest_the_check_fails_when_the_count_uses_the_resolution_date_instead_of_the_closed_date")
+def _(t: T):
+    seeded(t, "const openOn = (b, day) => b.cr <= day && !(BUG_CLOSED.includes(b.s) && (!b.rd || b.rd <= day));", "the resolution date used in place of the Closed date")
+
+
+@SUITE.test("selftest_the_check_fails_when_a_closed_bug_with_no_closed_date_counts_as_open")
+def _(t: T):
+    seeded(t, "const openOn = (b, day) => b.cr <= day && !(BUG_CLOSED.includes(b.s) && bugClosedDay(b) && bugClosedDay(b) <= day);", "a closed bug with no Closed date counted as open")
 
 
 if __name__ == "__main__":
