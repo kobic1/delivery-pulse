@@ -12,8 +12,8 @@ filter states, this suite
   3. checks that the charts of Efficiency and AI Adoption did not move (they stay on calendar periods) and that nothing in the tiles says "to Date";
   4. seeds three defects into a copy of the template (calendar month instead of 30 days, a window off by one day, a previous window that overlaps) and requires the same checks to fail.
 
-  5. the EDCT average has no 5-epic minimum (EDCT_MIN_N = 1): the Efficiency chart, its head line, hover text and table, and the EDCT Days tile are recounted on fictitious teams with 0, 1, 3 and 4
-     EDCT epics in a month (`edct_chart_*`); the AI share keeps its 5-epic rule.
+  5. the EDCT average needs 5 epics, the same as the AI share (EDCT_MIN_N = MIN_N = 5; owner decision 2026-12-02, it was one epic before): the Efficiency chart, its head line, hover text and table, and
+     the EDCT Days tile are recounted on fictitious teams with 0, 1, 3, 4, 5 and 6 EDCT epics in a month (`edct_chart_*`): under 5 the bar is "n<5", the head line and tile say "fewer than 5".
 
   6. Epics Delivered and Forecast Epics follow the header Delivery Cycle filter like the Delivery burnup window (the second half of this file, `delivery_tiles_*`): the numbers are the whole
      release's in every view (Done: any Commitment Type, cumulative since the release start) and the cycle changes only the target. Both cycles ticked: the tiles as before. Cycle 1 only:
@@ -43,7 +43,7 @@ from kit import ctx, T                                                          
 
 SUITE = kit.Suite("Delivery Pulse headline tiles (last 30 days)")
 MIN_N = 5                                                                           # shares, percentiles and trends (the AI chart and the Epics by AI tile still use it)
-EDCT_MIN_N = 1                                                                      # owner decision: one Done epic contributes to the EDCT average (tile and Efficiency chart)
+EDCT_MIN_N = 5                                                                      # owner decision 2026-12-02: the EDCT average (tile and Efficiency chart) needs 5 Done epics, like the AI share
 WINDOW = 30
 EXCL = ("maintenance", "sow")
 
@@ -161,7 +161,7 @@ def check_state(res: dict, data: dict, as_of: dt.date, tag: str, universe: list,
     want_v = str(rnd(avg)) if n_e >= EDCT_MIN_N else "–"
     if edct_t["v"] != want_v:
         p.append(f"{tag} EDCT Days prints {edct_t['v']!r}, the recount gives {want_v!r} (n={n_e}, window {first} to {last})")
-    want_s = "average of AI-implemented epics" if n_e >= EDCT_MIN_N else "no AI-implemented epics with an EDCT"
+    want_s = "average of AI-implemented epics" if n_e >= EDCT_MIN_N else (f"fewer than {EDCT_MIN_N} AI-implemented epics with an EDCT" if n_e else "no AI-implemented epics with an EDCT")
     if edct_t["s"] != want_s:
         p.append(f"{tag} EDCT Days sub line is {edct_t['s']!r}, expected {want_s!r}")
     if n_e >= EDCT_MIN_N and not any(inwin in (x or "") and f"over {n_e} AI-implemented {'epic' if n_e == 1 else 'epics'} with an EDCT" in x for x in edct_t["sTips"]):
@@ -366,7 +366,7 @@ def _(t: T):
 
 
 # ================================================================ the Efficiency EDCT chart and the AI Adoption chart (calendar months), and the tile against the chart
-# Owner decision: the EDCT average is shown from ONE epic (tile and chart, EDCT_MIN_N). The share of "Epics by AI" keeps its 5-epic rule (MIN_N).
+# Owner decision 2026-12-02: the EDCT average needs 5 epics (tile and chart, EDCT_MIN_N), the same as the share of "Epics by AI" (MIN_N).
 CHART_JS = r"""(() => {
   const txt = n => n ? n.textContent.replace(/\s+/g, ' ').trim() : null;
   const chart = (cid, did, hid) => {
@@ -380,7 +380,7 @@ CHART_JS = r"""(() => {
   return {asOf: iso(asOfDay()), gran: state.gran, projects: [...state.projects], teams: [...state.teams], eff: chart('eff-chart', 'eff-data', 'eff-head'), ai: chart('ai-chart', 'ai-data', 'ai-head')};
 })()"""
 
-EFF_EMPTY = "No resolved epic implemented by AI has an EDCT yet."
+EFF_EMPTY = f"Not enough resolved epics yet. Each month needs at least {EDCT_MIN_N}."
 
 
 def month_periods(as_of: dt.date, n: int = 4) -> list:
@@ -429,11 +429,11 @@ def check_charts(res: dict, data: dict, tag: str, universe: list) -> list[str]:
 
     edct_by_key = {e["k"]: e.get("edct") for e in data["epics"]}
     # ---- Efficiency
-    if all(not c["edct"] for c in rc):
+    if all(len(c["edct"]) < EDCT_MIN_N for c in rc):
         if eff["hasSvg"] or eff["empty"] != EFF_EMPTY:
-            p.append(f"{tag} Efficiency: no epic has an EDCT in any period, expected the empty text {EFF_EMPTY!r}, got {eff['empty']!r} (svg: {eff['hasSvg']})")
+            p.append(f"{tag} Efficiency: no period has {EDCT_MIN_N} epics with an EDCT, expected the empty text {EFF_EMPTY!r}, got {eff['empty']!r} (svg: {eff['hasSvg']})")
     elif not eff["hasSvg"]:
-        p.append(f"{tag} Efficiency: no chart although an epic has an EDCT in a period (empty text {eff['empty']!r})")
+        p.append(f"{tag} Efficiency: no chart although a period has {EDCT_MIN_N} or more epics with an EDCT (empty text {eff['empty']!r})")
     elif len(eff["groups"]) != len(per) or len(eff["ns"]) != len(per) or len(eff["rows"]) != len(per):
         p.append(f"{tag} Efficiency: {len(eff['groups'])} marks, {len(eff['ns'])} n labels, {len(eff['rows'])} table rows for {len(per)} periods")
     else:
@@ -447,13 +447,11 @@ def check_charts(res: dict, data: dict, tag: str, universe: list) -> list[str]:
                 if g["bars"] != 1 or str(rnd(avg)) not in g["texts"]:
                     p.append(f"{tag} Efficiency {label}: n={n} should show a bar labelled {rnd(avg)}, the mark has {g['bars']} bars and texts {g['texts']}")
             else:
-                want_tip = f"{ptip}\nNo AI-implemented epics with an EDCT, so no average is shown"
-                if g["bars"] != 0 or g["texts"] != ["–"]:
-                    p.append(f"{tag} Efficiency {label}: n=0 should show no bar and '–', the mark has {g['bars']} bars and texts {g['texts']}")
+                want_tip = f"{ptip}\n{f'Fewer than {EDCT_MIN_N} AI-implemented epics with an EDCT' if n else 'No AI-implemented epics with an EDCT'}, so no average is shown"
+                if g["bars"] != 0 or g["texts"] != ["n<5"]:
+                    p.append(f"{tag} Efficiency {label}: n={n} (under {EDCT_MIN_N}) should show no bar and 'n<5', the mark has {g['bars']} bars and texts {g['texts']}")
             if g["tip"] != want_tip:
                 p.append(f"{tag} Efficiency {label}: the hover text is {g['tip']!r}, expected {want_tip!r}")
-            if re.search(r"fewer than|n&lt;|n<", (g["tip"] or "") + " ".join(g["texts"]), re.I):
-                p.append(f"{tag} Efficiency {label}: a minimum is still named: {g['tip']!r} {g['texts']}")
             row = eff["rows"][i]
             want_val = str(rnd(avg)) if n >= EDCT_MIN_N else "–"
             if [row[0]["text"], row[1]["text"], row[2]["text"]] != [label, str(n), want_val]:
@@ -468,18 +466,19 @@ def check_charts(res: dict, data: dict, tag: str, universe: list) -> list[str]:
                     p.append(f"{tag} Efficiency {label}: the {what} cannot be evaluated: {href}")
                 elif {k for k in got if edct_by_key.get(k) is not None} != keys(c["edct"]):
                     p.append(f"{tag} Efficiency {label}: the {what} finds {len({k for k in got if edct_by_key.get(k) is not None})} epics with an EDCT, the recount {n}")
-        label, c = per[-1][0], rc[-1]
-        n, avg = len(c["edct"]), c["avg"]
-        mon = label.rstrip("*")
-        if n >= EDCT_MIN_N:
-            over = rnd(avg) - 10
-            want = f"{rnd(avg)} days {mon} so far · {n} {_epic_word(n)} · {f'{over} over' if over > 0 else 'within'} the ≤10 target"
-        else:
-            want = f"– {mon} · no epics with an EDCT so far"
-        if eff["head"] != want:
-            p.append(f"{tag} Efficiency head line is {eff['head']!r}, expected {want!r}")
-        if "fewer than" in (eff["head"] or "").lower() or "fewer than" in (eff["cap"] or "").lower() or "none is shown" in (eff["cap"] or "").lower():
-            p.append(f"{tag} Efficiency still names a minimum number of epics: {(eff['head'] or '')[:80]!r} / {(eff['cap'] or '')[:80]!r}")
+    # the head line and the caption are checked in every state, also when no period reaches 5 and the chart is replaced by its empty text
+    label, c = per[-1][0], rc[-1]
+    n, avg = len(c["edct"]), c["avg"]
+    mon = label.rstrip("*")
+    if n >= EDCT_MIN_N:
+        over = rnd(avg) - 10
+        want = f"{rnd(avg)} days {mon} so far · {n} {_epic_word(n)} · {f'{over} over' if over > 0 else 'within'} the ≤10 target"
+    else:
+        want = f"– {mon} · fewer than {EDCT_MIN_N} epics so far" if n else f"– {mon} · no epics with an EDCT so far"
+    if eff["head"] != want:
+        p.append(f"{tag} Efficiency head line is {eff['head']!r}, expected {want!r}")
+    if "None is shown for fewer than 5" not in (eff["cap"] or ""):
+        p.append(f"{tag} Efficiency does not say that fewer than 5 epics show no average: {(eff['cap'] or '')[:80]!r}")
     # ---- AI Adoption: the 5-epic rule of the share is unchanged
     if all(len(c["kept"]) < MIN_N for c in rc):
         want_empty = f"Not enough resolved epics yet. Each month needs at least {MIN_N}."          # every period is under 5: nothing to plot, as before
@@ -521,7 +520,8 @@ CH_AS_OF = dt.date(2026, 11, 12)
 CH_TEAMS = {"Team Zulu": "1 epic in 2026-10 (and an epic of every other kind that must not count), 4 in 2026-09, none in 2026-08 and 2026-11",
             "Team Yankee": "one epic in the running month 2026-11 and nothing else",
             "Team Xray": "no epic with an EDCT at all (not AI, or AI without an EDCT)",
-            "Team Whiskey": "5 epics resolved in 2026-10, 3 of them AI-implemented with an EDCT; 4 AI-implemented epics in 2026-09 (the AI share still says n<5, the EDCT average shows)"}
+            "Team Whiskey": "5 epics resolved in 2026-10, 3 of them AI-implemented with an EDCT; 4 AI-implemented epics in 2026-09 (the AI share and the EDCT average both say n<5)",
+            "Team Victor": "exactly 5 AI-implemented epics with an EDCT in 2026-10, all inside the tile window, 6 in 2026-09 (both shown) and 4 in 2026-08 (n<5): the boundary of the minimum"}
 _ch_data: dict = {}
 
 
@@ -535,6 +535,9 @@ def chart_data() -> dict:
             ("Team Zulu", "2026-09-03", True, None, 8), ("Team Zulu", "2026-09-10", True, None, 12), ("Team Zulu", "2026-09-17", True, None, 15), ("Team Zulu", "2026-09-28", True, None, 11),
             ("Team Zulu", "2026-10-20", True, None, 17), ("Team Zulu", "2026-10-21", True, "Maintenance", 3), ("Team Zulu", "2026-10-22", False, None, 40), ("Team Zulu", "2026-10-23", True, None, None),
             ("Team Yankee", "2026-11-05", True, None, 14),
+            ("Team Victor", "2026-10-15", True, None, 8), ("Team Victor", "2026-10-16", True, None, 10), ("Team Victor", "2026-10-17", True, None, 12), ("Team Victor", "2026-10-18", True, None, 14), ("Team Victor", "2026-10-19", True, None, 16),
+            ("Team Victor", "2026-09-01", True, None, 9), ("Team Victor", "2026-09-02", True, None, 9), ("Team Victor", "2026-09-03", True, None, 9), ("Team Victor", "2026-09-04", True, None, 9), ("Team Victor", "2026-09-05", True, None, 9), ("Team Victor", "2026-09-06", True, None, 15),
+            ("Team Victor", "2026-08-10", True, None, 20), ("Team Victor", "2026-08-11", True, None, 20), ("Team Victor", "2026-08-12", True, None, 20), ("Team Victor", "2026-08-13", True, None, 20),
             ("Team Xray", "2026-10-12", False, None, 5), ("Team Xray", "2026-10-13", True, None, None),
             ("Team Whiskey", "2026-10-02", True, None, 6), ("Team Whiskey", "2026-10-03", True, None, 9), ("Team Whiskey", "2026-10-04", True, None, 12),
             ("Team Whiskey", "2026-10-12", False, None, 30), ("Team Whiskey", "2026-10-13", False, None, 25),
@@ -569,10 +572,10 @@ def run_chart_states(template: Path, label: str, with_tiles: bool = True):
     return probs, facts
 
 
-@SUITE.test("edct_chart_and_tile_show_the_average_from_one_epic")
+@SUITE.test("edct_chart_and_tile_need_five_epics")
 def _(t: T):
     """Efficiency EDCT chart (bars, 'n=' labels, hover text, head line, Show-data table, links), the AI Adoption chart and the EDCT Days tile against an independent recount, on fictitious teams
-    with exactly 0, 1, 3 and 4 EDCT epics in a month. The AI share keeps its 5-epic rule."""
+    with exactly 0, 1, 3, 4, 5 and 6 EDCT epics in a month. Under 5 epics neither the EDCT average nor the AI share is shown."""
     probs, facts = run_chart_states(ctx.template, "fixture")
     for x in probs[:20]:
         t.failures.append(x)
@@ -584,21 +587,26 @@ def _(t: T):
     for team in CH_TEAMS:
         for label, first, nxt, _ in month_periods(CH_AS_OF):
             ns[(team, label)] = len(month_recount(data, ["PMN"], [team], first, nxt)["edct"])
-    t.check(ns[("Team Zulu", "2026-10")] == 1 and ns[("Team Zulu", "2026-09")] == 4 and ns[("Team Zulu", "2026-08")] == 0 and ns[("Team Whiskey", "2026-10")] == 3 and ns[("Team Whiskey", "2026-09")] == 4 and ns[("Team Yankee", "2026-11*")] == 1,
-            f"the fixture holds exactly 1, 4, 0 and 3 EDCT epics in the months the checks are about: {ns}")
-    # the tile and the chart agree for the same window: Zulu's epics of 2026-10 and Yankee's of 2026-11 all lie in the tile window (2026-10-14 to 2026-11-12)
-    for team, idx in (("Team Zulu", 2), ("Team Yankee", 3)):
-        res, tres = facts[team]
-        bar = res["eff"]["groups"][idx]["texts"]
-        tile = tres["tiles"]["EDCT Days"]["v"]
-        t.check(tile in bar and tile != "–", f"{team}: the EDCT Days tile ({tile}) and the chart bar of the same epics ({bar}) agree")
+    t.check(ns[("Team Zulu", "2026-10")] == 1 and ns[("Team Zulu", "2026-09")] == 4 and ns[("Team Zulu", "2026-08")] == 0 and ns[("Team Whiskey", "2026-10")] == 3 and ns[("Team Whiskey", "2026-09")] == 4 and ns[("Team Yankee", "2026-11*")] == 1
+            and ns[("Team Victor", "2026-10")] == 5 and ns[("Team Victor", "2026-09")] == 6 and ns[("Team Victor", "2026-08")] == 4,
+            f"the fixture holds exactly 1, 4, 0, 3, 5 and 6 EDCT epics in the months the checks are about: {ns}")
+    # the tile and the chart agree for the same window: Victor's five epics of 2026-10 all lie in the tile window (2026-10-14 to 2026-11-12)
+    res, tres = facts["Team Victor"]
+    bar, tile = res["eff"]["groups"][2]["texts"], tres["tiles"]["EDCT Days"]["v"]
+    t.check(tile in bar and tile != "–", f"Team Victor: the EDCT Days tile ({tile}) and the chart bar of the same epics ({bar}) agree")
     w = facts["Team Whiskey"][0]
-    t.check(w["eff"]["groups"][1]["texts"] == ["11"] and w["ai"]["groups"][1]["texts"] == ["n<5"] and w["ai"]["groups"][2]["texts"] == ["60%"],
-            f"4 epics in 2026-09: the EDCT average shows ({w['eff']['groups'][1]['texts']}), the AI share still says n<5 ({w['ai']['groups'][1]['texts']}); 5 epics in 2026-10 give a share ({w['ai']['groups'][2]['texts']})")
+    t.check(w["eff"]["empty"] == EFF_EMPTY and w["ai"]["groups"][1]["texts"] == ["n<5"] and w["ai"]["groups"][2]["texts"] == ["60%"],
+            f"4 epics in 2026-09 and 3 in 2026-10: the EDCT chart has nothing to plot ({w['eff']['empty']!r}) and the AI share says n<5 ({w['ai']['groups'][1]['texts']}); 5 epics in 2026-10 give a share ({w['ai']['groups'][2]['texts']})")
+    v = facts["Team Victor"]
+    vg = v[0]["eff"]["groups"]
+    t.check(vg[2]["texts"] == ["12"] and vg[1]["texts"] == ["10"] and vg[0]["texts"] == ["n<5"] and vg[3]["texts"] == ["n<5"] and vg[0]["bars"] == 0,
+            f"exactly 5 epics in 2026-10 and 6 in 2026-09 show the average, 4 in 2026-08 and none in 2026-11 say n<5: {[g['texts'] for g in vg]}")
+    vt = v[1]["tiles"]["EDCT Days"]
+    t.check(vt["v"] == "12" and vt["s"] == "average of AI-implemented epics" and vt["x"] == "2 over the ≤10 target", f"five epics in the tile window give a tile, its sub line and its target line: {vt['v']!r} {vt['s']!r} {vt['x']!r}")
     z = facts["Team Zulu"][1]["tiles"]["EDCT Days"]
-    t.check(z["v"] == "17" and z["s"] == "average of AI-implemented epics" and z["x"] == "7 over the ≤10 target", f"one epic gives a tile, its sub line and its target line: {z['v']!r} {z['s']!r} {z['x']!r}")
+    t.check(z["v"] == "–" and z["s"] == "fewer than 5 AI-implemented epics with an EDCT" and not z["x"], f"one epic gives no tile value, 'fewer than 5' and no target line: {z['v']!r} {z['s']!r} {z['x']!r}")
     x = facts["Team Xray"]
-    t.check(x[0]["eff"]["empty"] == EFF_EMPTY and x[1]["tiles"]["EDCT Days"]["v"] == "–", "with no EDCT epic at all the chart says so and the tile is '–'")
+    t.check(x[0]["eff"]["empty"] == EFF_EMPTY and x[1]["tiles"]["EDCT Days"]["v"] == "–" and x[1]["tiles"]["EDCT Days"]["s"] == "no AI-implemented epics with an EDCT", "with no EDCT epic at all the chart says so and the tile is '–'")
     for k, v in facts.items():
         t.note(f"{k or 'all teams'}: EDCT tile {v[1]['tiles']['EDCT Days']['v']}, chart {[g['texts'] for g in v[0]['eff']['groups']]}")
 
@@ -627,15 +635,17 @@ def _(t: T):
 
 
 CHART_MUTATIONS = [
-    ("the 5-epic minimum still applied to the Efficiency chart", "avg: m.edctN >= EDCT_MIN_N ? m.edctAvg : null}; });", "avg: m.edctN >= MIN_N ? m.edctAvg : null}; });"),
-    ("the 5-epic minimum still applied to the EDCT Days tile", 'v: ms.edctN >= EDCT_MIN_N ? tlink(', 'v: ms.edctN >= MIN_N ? tlink('),
-    ("the 5-epic minimum still applied to the tile's target line", "if (ms.edctN >= EDCT_MIN_N) { const a = Math.round(ms.edctAvg)", "if (ms.edctN >= MIN_N) { const a = Math.round(ms.edctAvg)"),
-    ("the 5-epic minimum still applied to the head line of the chart", "head.innerHTML = a == null ? `– <small>", "head.innerHTML = a == null || cur.n < MIN_N ? `– <small>"),
-    ("the 5-epic minimum removed from the AI Adoption chart", "share: m.done >= MIN_N ? pct(m.ai, m.done) : null}", "share: m.done >= 1 ? pct(m.ai, m.done) : null}"),
+    ("the minimum of 1 back on the Efficiency chart", "avg: m.edctN >= EDCT_MIN_N ? m.edctAvg : null}; });", "avg: m.edctN >= 1 ? m.edctAvg : null}; });"),
+    ("the minimum of 1 back on the EDCT Days tile", 'v: ms.edctN >= EDCT_MIN_N ? tlink(', 'v: ms.edctN >= 1 ? tlink('),
+    ("the minimum of 1 back on the tile's target line", "if (ms.edctN >= EDCT_MIN_N) { const a = Math.round(ms.edctAvg)", "if (ms.edctN >= 1) { const a = Math.round(ms.edctAvg)"),
+    ("the minimum of 1 back on the head line of the chart", "head.innerHTML = a == null ? `– <small>", "head.innerHTML = a == null && !cur.n ? `– <small>"),
+    ("a minimum of 6 on the Efficiency chart (the boundary at 5 is lost)", "avg: m.edctN >= EDCT_MIN_N ? m.edctAvg : null}; });", "avg: m.edctN >= EDCT_MIN_N + 1 ? m.edctAvg : null}; });"),
+    ("the minimum removed from the AI Adoption chart", "share: m.done >= MIN_N ? pct(m.ai, m.done) : null}", "share: m.done >= 1 ? pct(m.ai, m.done) : null}"),
     ("the average over Maintenance epics too", 'withEdct = pop.filter(e => e.cat !== "Maintenance" && e.ai && e.edct != null)', "withEdct = pop.filter(e => e.ai && e.edct != null)"),
     ("the average over epics that AI did not implement too", 'withEdct = pop.filter(e => e.cat !== "Maintenance" && e.ai && e.edct != null)', 'withEdct = pop.filter(e => e.cat !== "Maintenance" && e.edct != null)'),
-    ("a hover text that says 'epics' for one epic", '${nn(r.n, "AI-implemented epic", "AI-implemented epics")} with an EDCT`', '${r.n} AI-implemented epics with an EDCT`'),
-    ("a placeholder 'n<5' on a period with no epic", 'text-anchor="middle" font-size="11" fill="#5A5F6B">${(o.min == null ? MIN_N : o.min) > 1', 'text-anchor="middle" font-size="11" fill="#5A5F6B">${5 > 1'),
+    ("a hover text of an under-5 bar that says there are none", '${r.n ? `Fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT` : "No AI-implemented epics with an EDCT"}, so no average', '${"No AI-implemented epics with an EDCT"}, so no average'),
+    ("a tile sub line of an under-5 window that says there are none", '(ms.edctN ? `fewer than ${EDCT_MIN_N} AI-implemented epics with an EDCT` : "no AI-implemented epics with an EDCT")', '"no AI-implemented epics with an EDCT"'),
+    ("a placeholder 'n<5' on a period with no epic", 'text-anchor="middle" font-size="11" fill="#5A5F6B">${(o.min == null ? MIN_N : o.min) > 1', 'text-anchor="middle" font-size="11" fill="#5A5F6B">${0 > 1'),
 ]
 
 
