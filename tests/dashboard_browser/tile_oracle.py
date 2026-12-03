@@ -803,6 +803,7 @@ def jround(x: float) -> int:
 
 
 def _strip_was(jql: str) -> str:
+    jql = re.sub(r'\s+AND\s+NOT \(fixVersion WAS "[^"]*" ON "[^"]*"\)', "", jql)         # the "+K since W1" link: the epics that were NOT in the release on W1 (history again)
     return re.sub(r'\s+AND\s+fixVersion WAS "[^"]*" ON "[^"]*"', "", jql)       # Jira history, which the evaluator cannot judge: the date is checked apart
 
 
@@ -896,12 +897,24 @@ def check_delivery(res: dict, data: dict, universe: list, tag: str, plain: bool 
         if R.pre:
             if fc["xLinks"]:
                 p.append(f"{tag} Forecast Epics: a '+N since W1' line before W1 starts")
-        elif len(fc["xLinks"]) != 1:
-            p.append(f"{tag} Forecast Epics: {len(fc['xLinks'])} links in the fact line, expected the 'today' link")
+        elif len(fc["xLinks"]) != (2 if R.added > 0 else 1):
+            p.append(f"{tag} Forecast Epics: {len(fc['xLinks'])} links in the fact line, expected {2 if R.added > 0 else 1} ({'the +K since W1 link and ' if R.added > 0 else ''}the 'today' link)")
         else:
-            verify("Forecast Epics 'today' link", fc["xLinks"][0]["href"], tgt_keys, fc["xLinks"][0]["text"])
-            if fc["xLinks"][0]["tip"] != T["today"]:
-                p.append(f"{tag} Forecast Epics 'today' hover is {fc['xLinks'][0]['tip']!r}, expected {T['today']!r}")
+            if R.added > 0:                                                          # "+K since W1" is a link to those K epics: the target of today that was not in the release on the first day of W1
+                al = fc["xLinks"][0]
+                verify("Forecast Epics '+K since W1' link", al["href"], tgt_keys)    # without the history clause the query finds the target scope of today
+                if al["text"] != f"+{R.added:,} since W1":
+                    p.append(f"{tag} Forecast Epics '+K since W1' link prints {al['text']!r}, expected {'+' + format(R.added, ',') + ' since W1'!r}")
+                j = jql_of(al["href"] or "") or ""
+                m = re.search(r'AND NOT \(fixVersion WAS "([^"]*)" ON "([^"]*)"\)', j)
+                if not m or m.group(1) != R.rel or m.group(2) != R.w1.isoformat():
+                    p.append(f"{tag} Forecast Epics '+K since W1' link: the history clause is {m.group(0) if m else None}, expected NOT (fixVersion WAS {R.rel} ON {R.w1})")
+                if al["tip"] != T["added"]:
+                    p.append(f"{tag} Forecast Epics '+K since W1' hover is {al['tip']!r}, expected {T['added']!r}")
+            tl_ = fc["xLinks"][-1]
+            verify("Forecast Epics 'today' link", tl_["href"], tgt_keys, tl_["text"])
+            if tl_["tip"] != T["today"]:
+                p.append(f"{tag} Forecast Epics 'today' hover is {tl_['tip']!r}, expected {T['today']!r}")
             if T["added"] not in fc["tips"]:
                 p.append(f"{tag} Forecast Epics 'since W1' hover is not {T['added']!r}: {fc['tips']}")
         if R.kind == "c2":

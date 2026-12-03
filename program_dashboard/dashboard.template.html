@@ -1537,9 +1537,14 @@ function targetBase(rel = state.release) {
   return {rel, win, w1, pre, N, today: tgt.length, added: tgt.length - N, tgt, members: base,
     href: pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: iso(w1)}}),
     hrefToday: jira({release: rel, commit: new Set(TARGET_COMMIT)}),
+    hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(iso(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
     tip: !win ? `${nn(tgt.length, "target epic", "target epics")} in ${rel}\nCommitted or Not Set.` : pre ? `${nn(N, "target epic", "target epics")} so far in ${rel}; W1 starts ${shortDate(w1)}\nCommitted or Not Set.`
       : `${nn(N, "target epic", "target epics")} in ${rel} on ${shortDate(w1)}, the first day of W1\nCommitted or Not Set. ${tgt.length.toLocaleString("en-US")} ${tgt.length === 1 ? "is" : "are"} in the target today.`};
 }
+const addedSince = (TB, text) => {                         // "+K since W1": a link to those K epics in Jira, plain with its hover when there are none
+  const tip = `${nn(Math.abs(TB.added), "target epic was", "target epics were")} ${TB.added >= 0 ? "added to" : "removed from"} ${TB.rel} after W1 started\n${TB.today.toLocaleString("en-US")} today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}.`;
+  return TB.added > 0 && TB.hrefAdded ? tlink(text, TB.hrefAdded, tip) : tipFocus(text, tip);
+};
 function paceFacts() {                                       // the same numbers the burnup draws: the target population only (Committed + Not Set)
   const rel = state.release, win = DATA.windows && DATA.windows[rel]; if (!win) return null;
   const target = targetOf(rel), w1 = utc(win[0]) + 7 * DAY, end = utc(win[1]), snap = asOfDay();
@@ -1558,7 +1563,7 @@ function deliveryTiles(rel, TB, tDone, paceLine) {
     {k: kick, c: "d", v: tlink(tDone, doneH, `${nn(tDone, "epic", "epics")} Done in ${rel}, any Commitment Type${paceLine}`), l: "Epics Delivered", s: `of ${tlink(TB.N, TB.href, TB.tip)} target scope`},
     {k: kick, c: "d", v: tlink(TB.N, TB.href, TB.tip), l: "Forecast Epics",
      s: !TB.win ? "Target scope: Committed + Not Set" : TB.pre ? `Target scope so far; W1 starts ${shortDate(TB.w1)}` : `Committed + Not Set on ${shortDate(TB.w1)}`,
-     x: !TB.win || TB.pre ? "" : `${tipFocus(`${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`, `${nn(Math.abs(TB.added), "target epic was", "target epics were")} ${TB.added >= 0 ? "added to" : "removed from"} ${rel} after W1 started\n${TB.today.toLocaleString("en-US")} today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}.`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
+     x: !TB.win || TB.pre ? "" : `${addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
   ];
   const c1 = DM.kind === "c1", cy = DC_NAME(dc.shown[0]), kk = `${kick} · ${cy}`, raw = Math.round((asOfDay() - DM.w1) / DAY);
   const doneTip = `${nn(tDone, "epic", "epics")} Done in ${rel}, any Commitment Type\nWhole release, cumulative since its start; ${cy} changes only the target.`;
@@ -1568,7 +1573,7 @@ function deliveryTiles(rel, TB, tDone, paceLine) {
       {k: kk, c: "d", v: tlink(tDone, doneH, doneTip), l: "Epics Delivered", s: `of ${tlink(TB.N, TB.href, TB.tip)} target scope`, x: raw < DM.s ? `${win}, starts ${a}` : win},
       {k: kk, c: "d", v: tlink(TB.N, TB.href, TB.tip), l: "Forecast Epics",
        s: TB.pre ? `Target scope so far; W1 starts ${shortDate(TB.w1)}` : `Committed + Not Set on ${shortDate(TB.w1)}`,
-       x: TB.pre ? "" : `${tipFocus(`${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`, `${nn(Math.abs(TB.added), "target epic was", "target epics were")} ${TB.added >= 0 ? "added to" : "removed from"} ${rel} after W1 started\n${TB.today.toLocaleString("en-US")} today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}.`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
+       x: TB.pre ? "" : `${addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
     ];
   }
   // Delivery Cycle 1: the target is the Committed epics planned by the end of W6 (the burnup's dotted marker); the link is the query w6Model builds, plain text over the URL budget
@@ -1915,7 +1920,7 @@ function renderBurnup() {
   });
 
   legend.innerHTML = "";
-  cap.innerHTML = (nm ? `<b>${esc(nm)}</b>: the ${kind === "c1" ? "first six weeks (W1 to W6)" : "last six weeks (W7 to W12)"} of the whole release; the numbers are the whole release's. ` : "") + (TB.pre ? `Target scope so far ${tlink(N, scopeHref, scopeTip)}; W1 starts ${shortDate(w1)}.` : `Scope ${tlink(N, scopeHref, scopeTip)} on ${shortDate(w1)}, ${added >= 0 ? "+" : ""}${added.toLocaleString("en-US")} since (${tlink(target.length, todayHref, `${nn(target.length, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today).`) + ` Target is always Committed + Not Set.` + buUndated() +
+  cap.innerHTML = (nm ? `<b>${esc(nm)}</b>: the ${kind === "c1" ? "first six weeks (W1 to W6)" : "last six weeks (W7 to W12)"} of the whole release; the numbers are the whole release's. ` : "") + (TB.pre ? `Target scope so far ${tlink(N, scopeHref, scopeTip)}; W1 starts ${shortDate(w1)}.` : `Scope ${tlink(N, scopeHref, scopeTip)} on ${shortDate(w1)}, ${addedSince(TB, `${added >= 0 ? "+" : ""}${added.toLocaleString("en-US")}`)} since (${tlink(target.length, todayHref, `${nn(target.length, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today).`) + ` Target is always Committed + Not Set.` + buUndated() +
     defs(howBody({id: "bu",
     bl: `Use this to see whether delivery keeps pace with the target scope. The line adds up epics that are Done, by resolution date.`,
     defs: [
