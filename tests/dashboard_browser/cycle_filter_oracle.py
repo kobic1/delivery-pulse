@@ -293,6 +293,7 @@ def jql_of(href: str) -> str | None:
 
 
 def keys_of(jql: str, universe: list) -> set:
+    jql = re.sub(r'\s+AND\s+NOT \(fixVersion WAS "[^"]*" ON "[^"]*"\)', "", jql)       # the "+K since W1" link's clause (not in the release on W1), history too
     jql = re.sub(r'\s+AND\s+fixVersion WAS "[^"]*" ON "[^"]*"', "", jql)       # the page's "was in the release on W1" clause: Jira history, which the evaluator cannot judge; checked apart
     tree = J.parse(jql)
     return {i["key"] for i in universe if J.evaluate(tree, i)}
