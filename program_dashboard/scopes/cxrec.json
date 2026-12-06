@@ -1,5 +1,5 @@
 {
   "title": "CXREC",
   "projects": ["CXREC", "CXQM", "CXFI"],
-  "products": []
+  "products": ["MS", "VAAS", "VOC", "ENG"]
 }

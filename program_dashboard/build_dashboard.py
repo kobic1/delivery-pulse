@@ -80,8 +80,8 @@ def proj_rules(projects) -> dict:
             for p in projects if p in BUG_EXCLUDE_JQL and p in FIXES_LINK_PRODUCTS}
 
 
-ALL_RELEASE_PRODUCTS = ["EMOB", "PMSTND"]                                              # these offer every unreleased version in the Release control (the soonest-due one is the default); the others show one running Major
-RELEASE_LINE = {"PMSTND": "PM Hotfix"}                                       # offer only this naming line: PMSTND's monthly hotfixes (PM November Hotfix 26); its 26.3 / 26.4 and older versions are left out (owner decision, 2026-11-12)
+ALL_RELEASE_PRODUCTS = ["EMOB", "ENG", "PMSTND"]                                              # these offer every unreleased version in the Release control (the soonest-due one is the default); the others show one running Major
+RELEASE_LINE = {"ENG": "Engage/", "PMSTND": "PM Hotfix"}                                       # offer only this naming line: PMSTND's monthly hotfixes (PM November Hotfix 26); its 26.3 / 26.4 and older versions are left out (owner decision, 2026-11-12)
 MONTHLY_DEFAULT = ["PMSTND"]                                                 # the default is this month's hotfix (the versions carry no dates)
 # Project keys that are reserved JQL words: Jira rejects INT as a bare project key ("'INT' is a reserved JQL word. You must surround it in quotation marks") and wants it quoted.
 # EVERY query that names a project key goes through pkey / pkeys; the page has the same helper (JQL_RESERVED_KEYS reaches it through definitions()), and tests/test_program_dashboard.py fails on an unquoted interpolation.

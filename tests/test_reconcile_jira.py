@@ -25,3 +25,17 @@ def test_freshness_fails_an_old_pull_and_an_empty_current_release():
     empty = {**data, "epics": [{"fv": ["98.4"]}]}
     assert RJ.freshness(empty, 6, NOW) == ["no epics in the current release 99.1"]
     assert RJ.freshness({"current": "99.1", "epics": [{"fv": ["99.1"]}]}, 6, NOW) == ["the payload has no `generated` time"]
+
+
+def test_products_fail_when_one_is_missing_unavailable_or_old_and_pass_when_counts_match(monkeypatch, capsys):
+    monkeypatch.setattr(RJ.BD, "PRODUCTS", ["MS", "ENG"])
+    monkeypatch.setattr(RJ, "jira_count", lambda j, jql: 2)                                      # Jira says 2 of everything
+    now = dt.datetime.now().astimezone()
+    good = {"generated": now.isoformat(), "current": "27.1", "releases": ["27.1"], "epics": [{"p": "MS", "s": "Done", "fv": ["27.1"]}, {"p": "MS", "s": "Done", "fv": ["27.1"]}],
+            "bugs": [{"p": "MS", "s": "Open"}, {"p": "MS", "s": "Open"}]}
+    ok = RJ.products(None, {"productList": ["MS", "ENG"], "products": {"MS": good, "ENG": {**good, "epics": [dict(e, p="ENG") for e in good["epics"]], "bugs": [dict(b, p="ENG") for b in good["bugs"]]}}}, 6, 0)
+    assert ok == []
+    bad = RJ.products(None, {"productList": ["MS"], "products": {"MS": {**good, "generated": (now - dt.timedelta(hours=9)).isoformat()}, "ENG": {"unavailable": "no running Major"}}}, 6, 0)
+    assert any("lists products" in f for f in bad) and any("MS: the pull is 9." in f for f in bad) and any("ENG is not in the page" in f for f in bad)
+    short = RJ.products(None, {"productList": ["MS", "ENG"], "products": {"MS": {**good, "epics": good["epics"][:1]}}}, 6, 0)
+    assert any("MS epics in any of the releases (each counted once): page 1 vs Jira 2" in f for f in short) and any("ENG is not in the page (missing)" in f for f in short)

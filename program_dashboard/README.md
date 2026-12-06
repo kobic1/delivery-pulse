@@ -422,12 +422,13 @@ internal figures: `program_dashboard/build/` is git-ignored, never commit it.
 
 ## A separate dashboard for one project (scopes)
 A department that wants Delivery Pulse for its own project gets the same page, built from the same code and template, with its own project list: `DP_SCOPE=<name>` reads `program_dashboard/scopes/<name>.json`
-(`title`, `projects`, `products`). Unset, nothing changes. `cxrec.json` is the first one (projects CXREC, CXQM and CXFI, no products). Every mode flag, `--sandbox` and `--reuse` work as usual; the build lands in
+(`title`, `projects`, `products`). Unset, nothing changes. `cxrec.json` is the first one (projects CXREC, CXQM and CXFI; products MS, VAAS, VOC and ENG, see below). Every mode flag, `--sandbox` and `--reuse` work as usual; the build lands in
 `build/<name>/` (its own `program_data.json`, `Delivery Pulse (artifact).html`, caches) so it never touches the Delivery Pulse files, and the tab title and heading carry the scope's `title`.
 The rules do not change: a scope is a CXone-style project on the CXone releases (quarterly dated versions, Epic Team, Commitment Type, Target Sprint, the customer-found bug rule). A project with its own release
 numbering is a product (`PRODUCTS`) instead. Each scope is published to its own artifact (own usage statistics, same `db` rules) and needs its own build job and gate thresholds in the private pipeline.
 **Before a scope's page is called ready**, `DP_SCOPE=<name> python3 program_dashboard/reconcile_jira.py` re-counts the epics (per release and status) and the bugs (per status) in Jira with the build's own JQL and
-compares them with the saved data; it also checks the pull is fresh and the current release has epics. Exit 1 means do not publish.
+compares them with the saved data; it also checks the pull is fresh and the current release has epics, and, for a scope with products, that each product was built and its epics (per release and status) and bugs (per status) match too. Exit 1 means do not publish.
+**Products in a scope** (`products`) use the same rules as the products of Delivery Pulse: MS, VAAS and VOC show the running Major (27.1, resolved by `product_releases.py` rule v1, with the next one as Future); ENG names its releases `Engage/8.0`, `CC/10.1`, `PbP/8.0` (several lines in one project), so it offers the Engage line only (`RELEASE_LINE`) and opens on the Engage release due soonest (`Engage/8.0` while it is not yet past its date). A name of the form `Line/number` is accepted by the resolver; the CC and PbP lines are not offered.
 **What a scope's page still carries from other projects:** the CXCROSS section and the Capabilities it rolls up to (CXCROSS Initiatives and Capabilities with their titles), the titles of issues in other projects that its epics link to
 (dependencies), and the company-wide Release Calendar. Its epics, bugs, open-bug counts, capitalization and pull requests are the scope's projects only. The pull request delta file (`PRS_PREVIOUS_FILE`) must be the scope's own
 previous list, never Delivery Pulse's. `leak_scan.py` reads the default `build/program_data.json` only.
