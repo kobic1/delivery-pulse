@@ -17,6 +17,7 @@ import collections
 import datetime as dt
 import json
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,9 +27,13 @@ import edct_from_jira as E  # noqa: E402
 
 
 def jira_count(j, jql: str) -> int:
-    r = j.s.post(f"{j.base}/rest/api/3/search/approximate-count", json={"jql": jql}, timeout=60)
-    r.raise_for_status()
-    return int(r.json()["count"])
+    for attempt in range(4):
+        r = j.s.post(f"{j.base}/rest/api/3/search/approximate-count", json={"jql": jql}, timeout=60)
+        if r.status_code == 429 and attempt < 3:                                   # rate limited: wait as Jira asks, then ask again
+            time.sleep(min(int(r.headers.get("Retry-After", "5") or 5), 60))
+            continue
+        r.raise_for_status()
+        return int(r.json()["count"])
 
 
 def compare(rows: list, tolerance: int) -> list:
@@ -75,11 +80,18 @@ def main(argv=None) -> int:
     fails = []
     if sorted(data.get("projects", [])) != sorted(BD.PROJECTS):
         fails.append(f"the payload holds projects {data.get('projects')} but the scope is {BD.PROJECTS}")
+    stray = sorted({e["p"] for e in data["epics"]} | {b["p"] for b in data["bugs"]} - set(BD.PROJECTS))
+    stray = [p for p in stray if p not in BD.PROJECTS]
+    print(f"  {'PASS' if not stray else 'FAIL'}  only the scope's projects in the epics and bugs" + (f" (also: {', '.join(stray)})" if stray else ""))
+    if stray:
+        fails.append(f"epics or bugs of other projects in the data: {', '.join(stray)}")
     print("freshness")
     fails += freshness(data, a.max_age_hours)
 
     print("epics (issue type Epic, Removed left out)")
-    rows = []
+    quoted = ", ".join(f'"{r}"' for r in BD.RELEASES)
+    rows = [(f"{proj} epics in any of the releases (each counted once)", len([e for e in data["epics"] if e["p"] == proj]),
+             jira_count(j, f"project = {BD.pkey(proj)} AND issuetype = Epic AND status != Removed AND fixVersion in ({quoted})")) for proj in BD.PROJECTS]
     for proj in BD.PROJECTS:
         mine = [e for e in data["epics"] if e["p"] == proj]
         for rel in BD.RELEASES:

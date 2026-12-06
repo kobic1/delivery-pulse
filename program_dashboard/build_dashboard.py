@@ -54,6 +54,8 @@ PROJECTS = ["PMN", "CXCO", "CXSUP", "CXWFM", "CXINT", "INT", "WFM"]         # th
 PRODUCTS = ["WFM", "EEM", "ESP", "EMOB", "PMSTND"]                                             # not CXone: one project each, its own fix versions (9.0, 9.4, ESP27.1), resolved by product_releases.py
 # A separate dashboard for one project set (a scope): DP_SCOPE=<name> reads scopes/<name>.json {title, projects, products}. Unset = the Delivery Pulse above, unchanged.
 # The scope's page is its own build (build/<name>/), its own title and its own artifact; the template and every rule stay the same, so an improvement reaches both.
+if os.environ.get("DP_SCOPE") is not None and not os.environ["DP_SCOPE"].strip():          # set but blank (an unresolved variable in a job): never the full default page under a scope's name
+    raise SystemExit("DP_SCOPE is set but empty: unset it for the Delivery Pulse build, or name a scope (program_dashboard/scopes/<name>.json)")
 SCOPE = os.environ.get("DP_SCOPE", "").strip()
 SCOPE_CFG: dict = {}
 if SCOPE:

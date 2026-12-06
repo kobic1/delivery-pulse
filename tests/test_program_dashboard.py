@@ -5,8 +5,11 @@ import re
 import sys
 from pathlib import Path
 
+import os
+
 import pytest
 
+os.environ.pop("DP_SCOPE", None)                  # a scope set in the shell must not turn the default-scope tests into scope tests
 HERE = Path(__file__).resolve().parent.parent / "program_dashboard"
 sys.path.insert(0, str(HERE))
 import build_dashboard as BD  # noqa: E402
@@ -684,7 +687,7 @@ def test_the_cxrec_scope_is_one_project_with_its_own_build_folder_and_title(monk
     assert bd.pkeys(bd.PROJECTS) == "CXREC"                                # not a reserved JQL word
 
 
-@pytest.mark.parametrize("name", ["nope", "../cxrec", "CXREC", "cx rec"])
+@pytest.mark.parametrize("name", ["nope", "../cxrec", "CXREC", "cx rec", "", "  "])
 def test_an_unknown_or_unsafe_scope_name_stops_the_build(monkeypatch, restore_default_scope, name):
     with pytest.raises(SystemExit):
         _load_with_scope(monkeypatch, name)
