@@ -371,9 +371,9 @@ CHART_JS = r"""(() => {
   const txt = n => n ? n.textContent.replace(/\s+/g, ' ').trim() : null;
   const chart = (cid, did, hid) => {
     const host = document.getElementById(cid), svg = host.querySelector('svg');
-    const groups = svg ? [...svg.querySelectorAll('a.cl, g.cl')].filter(g => !/^Target/.test(g.getAttribute('data-tip') || '')).map(g => ({tip: g.getAttribute('data-tip'), href: g.getAttribute('href'),
+    const groups = svg ? [...svg.querySelectorAll('a.cl, g.cl')].filter(g => !/^Target/.test(g.getAttribute('data-tip') || '') && ![...g.querySelectorAll('text')].every(t => /^n=\d+$/.test(txt(t)))).map(g => ({tip: g.getAttribute('data-tip'), href: g.getAttribute('href'),
       bars: g.querySelectorAll('rect:not(.hit)').length, texts: [...g.querySelectorAll('text')].map(txt)})) : [];
-    const ns = svg ? [...svg.children].filter(c => c.tagName === 'text').map(txt).filter(t => /^n=/.test(t)) : [];
+    const ns = svg ? [...svg.querySelectorAll('text')].map(txt).filter(t => /^n=\d+$/.test(t)) : [];      // the n= label is plain text or, on the AI chart, a link to the epics it counts
     const rows = [...document.querySelectorAll('#' + did + ' tbody tr')].map(tr => [...tr.children].map(c => { const a = c.querySelector('a'); return {text: txt(c), href: a ? a.getAttribute('href') : null}; }));
     return {groups, ns, rows, head: txt(document.getElementById(hid)), empty: txt(host.querySelector('.empty')), hasSvg: !!svg, cap: txt(document.getElementById(hid.replace('head', 'cap')))};
   };

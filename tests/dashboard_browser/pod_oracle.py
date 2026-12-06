@@ -385,7 +385,10 @@ def lists_expected(data: dict, es: list, st: dict, win: dict, cal: dict) -> dict
         for t in _teams(e):
             by_team[(e["p"], t)].append(e)
     out = {}
+    chosen = set(st.get("teams") or [])
     for (p, t), tes in by_team.items():
+        if chosen and t not in chosen:
+            continue                                                                                  # a team filter lists only the chosen teams: an epic that also lists another team gets that team no row
         pods = collections.defaultdict(list)
         for e in tes:
             for k in _pods(e):
