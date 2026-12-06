@@ -138,7 +138,6 @@ managerial_summary:
         - prod_bugs_sla_warning
         - prod_bugs_sla_breached
     - recipient: zorik.glozman@nice.com
-      welcome: true
       projects: [CXREC]
       rule_ids:
         - cfb_regression_field_empty
@@ -146,7 +145,6 @@ managerial_summary:
         - prod_bugs_sla_breached
         - prod_bugs_no_progress
     - recipient: alon.bensimon@nice.com
-      welcome: true
       projects: [CXREC]
       rule_ids:
         - cfb_regression_field_empty
