@@ -1123,6 +1123,7 @@ function saveState() {
 
 // ---------------------------------------------------------------- filtering
 const inTeams = e => !state.teams.size || teamsOf(e).some(t => state.teams.has(t));
+const teamShown = t => !state.teams.size || state.teams.has(t);      // a team table lists only the teams chosen in the Teams filter: an epic that also lists another team still counts under the chosen one, but that other team gets no row
 const base = e => state.projects.has(e.p) && inTeams(e);
 const inRelease = (e, r) => e.fv.includes(r);
 const targetOf = r => DATA.epics.filter(e => base(e) && inRelease(e, r) && TARGET_COMMIT.includes(commitOf(e)));
@@ -1653,7 +1654,8 @@ function monthChart(hostId, capId, dataId, rows, o) {       // o: value(r), labe
     }
     g += ga(m, o.href(r), o.tip(r));
     if ((rows.length - 1 - i) % every === 0) g += `<text x="${cx}" y="${H2 - pb + 16}" text-anchor="middle" font-size="11" fill="#4A4F57">${r.mo.label}</text>`;
-    g += `<text x="${cx}" y="${H2 - pb + 30}" text-anchor="middle" font-size="11" fill="#5A5F6B">n=${r.n}</text>`;
+    const nLink = o.nLabelLink && r.n && o.nHref(r), nTxt = `<text x="${cx}" y="${H2 - pb + 30}" text-anchor="middle" font-size="11" fill="#5A5F6B"${nLink ? ` text-decoration="underline"` : ""}>n=${r.n}</text>`;
+    g += nLink ? ga(nTxt, o.nHref(r), o.nTip(r)) : nTxt;   // o.nLabelLink: the n= label opens the epics it counts (the same list as the n cell of the data table); the EDCT chart keeps a plain label, since its link also lists epics with no EDCT yet
   });
   host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
   const cs = host.querySelector(".chartscroll"); if (cs) cs.scrollLeft = cs.scrollWidth;   // a long series opens on its latest period
@@ -1705,7 +1707,7 @@ function renderAdoption() {
   const cur = rows[rows.length - 1], head = document.getElementById("ai-head"), cap = document.getElementById("ai-cap");
   const span = {s: rows[0].mo.s, e: rows[rows.length - 1].mo.e}, exclAll = rows.reduce((a, r) => a + r.excl, 0), when = `${rows[0].mo.label.replace("*", "")} to ${cur.mo.label.replace("*", "")}`;
   document.getElementById("ai-sub").innerHTML = `<b>${esc(AI_EXCL_TEXT)} epics are excluded from every AI figure</b> (${state.projects.size && exclAll ? tlink(exclAll, jiraMonth(span, "", "excluded"), `${nn(exclAll, "epic", "epics")} in ${AI_EXCL_OR} resolved ${when}\n${AI_EXCL_WHY}`) : "0"} ${epicWord(exclAll)} resolved ${esc(when)}).`;
-  monthChart("ai-chart", "ai-cap", "ai-data", rows, {value: r => r.share, sc: {max: 100, ticks: [0, 25, 50, 75, 100]}, fmtv: v => v + "%", fill: "#6100FF", ink: "#6100FF", href: r => r.n - r.ai ? jiraMonth(r.mo, AI_NOT) : null, nHref: r => r.n ? jiraMonth(r.mo) : null,      // a bar opens the epics of its period that are NOT marked as AI (the same population as its denominator)
+  monthChart("ai-chart", "ai-cap", "ai-data", rows, {value: r => r.share, sc: {max: 100, ticks: [0, 25, 50, 75, 100]}, fmtv: v => v + "%", fill: "#6100FF", ink: "#6100FF", href: r => r.n - r.ai ? jiraMonth(r.mo, AI_NOT) : null, nHref: r => r.n ? jiraMonth(r.mo) : null, nLabelLink: true,      // a bar opens the epics of its period that are NOT marked as AI (the same population as its denominator)
     nTip: r => `${nn(r.n, "epic", "epics")} resolved in ${pwords(r.mo)}`,
     tip: r => r.share == null ? `${pTip(r.mo)}\nFewer than ${MIN_N} epics resolved, so no share is shown${r.n - r.ai ? `\nOpens the ${nn(r.n - r.ai, "epic", "epics")} not marked as AI.` : ""}` : `${pTip(r.mo)}: ${r.share}% marked as AI (${r.ai} of ${r.n})\n${r.n - r.ai ? `Opens the ${nn(r.n - r.ai, "epic", "epics")} not marked as AI.` : "Every resolved epic is marked as AI."}`, title: `Epics developed by AI agents per ${GRAN[state.gran].noun}`, col: "Developed by AI Agents",
     extra: {heads: ["Marked as AI", "Not Marked as AI", `Excluded (${AI_EXCLUDED_CATEGORIES.join(", ")})`], cells: r => [r.ai ? tlink(r.ai, jiraMonth(r.mo, " AND cf[15229] = Yes"), `${nn(r.ai, "epic", "epics")} marked as AI, resolved in ${pwords(r.mo)}`) : "0", r.n - r.ai ? tlink(r.n - r.ai, jiraMonth(r.mo, AI_NOT), aiNotTip(r.n - r.ai, `resolved in ${pwords(r.mo)}`)) : "0",
@@ -2719,7 +2721,7 @@ function renderBreakdowns() {
   document.getElementById("tbl-projects").innerHTML = projRows.length
     ? `${note}<table><caption class="sr">Epics of release ${esc(r)} under the filters by project, with status and Commitment Type counts</caption>${breakdownHead("Project")}<tbody>${projRows.join("")}${total}</tbody></table><div class="cap">${tableFoot(inScope)}</div>` : `<div class="empty">${whyEmpty("epics")}</div>`;
   const names = new Set();
-  inScope.forEach(e => teamsOf(e).forEach(t => names.add(t)));
+  inScope.forEach(e => teamsOf(e).forEach(t => { if (teamShown(t)) names.add(t); }));
   const activeTeams = teamClause(state.teams).replace(/^\s*AND\s+/, "");
   const teamRows = [...names].sort((a, b) => a === NO_TEAM ? 1 : b === NO_TEAM ? -1 : a.localeCompare(b)).map(t =>
     breakdownRow(esc(t), inScope.filter(e => teamsOf(e).includes(t)), {teams: new Set([t]), extra: activeTeams || undefined}));      // the row's team AND the Teams filter: an epic of two teams counts here only when it is also in the filter
@@ -3029,7 +3031,7 @@ function renderCapabilities() {
     const list = byP.get(P), pn = bn.add("project", P, null, {project: P, list});
     if (!projectsAll.includes(P)) return pn;
     const known = list.filter(e => recs.has(e[0])), unk = list.filter(e => !recs.has(e[0])), tms = e => teamsOf(recs.get(e[0]));
-    [...new Set(known.flatMap(tms))].sort(byTeamName).forEach(T => {
+    [...new Set(known.flatMap(tms))].filter(teamShown).sort(byTeamName).forEach(T => {
       const te = known.filter(e => tms(e).includes(T)), tn = bn.add("team", T, pn, {project: P, team: T, list: te});
       if (!R) return;
       const keys = new Map(); te.forEach(e => plOf(e).forEach(k => { if (!keys.has(k)) keys.set(k, []); keys.get(k).push(e); }));
@@ -3669,7 +3671,7 @@ function renderNfr() {
         (none.length ? row("No Pod Label", none, `${NFR_Q} AND (${noneQ})`) : ""), totRow("All Selected (Each Epic Once)"), true);
     }
   } else {
-    const by = new Map(); nfr.forEach(e => (e.tm && e.tm.length ? e.tm : [NO_TEAM]).forEach(tm => { if (!by.has(tm)) by.set(tm, []); by.get(tm).push(e); }));
+    const by = new Map(); nfr.forEach(e => (e.tm && e.tm.length ? e.tm : [NO_TEAM]).forEach(tm => { if (!teamShown(tm)) return; if (!by.has(tm)) by.set(tm, []); by.get(tm).push(e); }));
     const names = [...by.keys()].sort((a, b) => a === NO_TEAM ? 1 : b === NO_TEAM ? -1 : a.localeCompare(b, "en", {sensitivity: "base"}));
     panel = tbl("NFR epics by team, in alphabetical order; an epic that lists several teams counts under each of them", "Team", names.map(tm => row(tm, by.get(tm), NFR_Q, {teams: new Set([tm])})).join(""), totRow("All NFR Epics (Each Epic Once)"), true);
   }
@@ -3872,7 +3874,7 @@ function cyBuild() {
   projectsAll.filter(P => state.projects.has(P)).forEach(P => {
     const pe = eps.filter(e => e.p === P); if (!pe.length) return;
     const pn = add({id: uid("", P), level: "project", name: P, project: P, parent: "", kids: [], epics: pe});
-    [...new Set(pe.flatMap(e => e.tm))].sort(byTeamName).forEach(T => {
+    [...new Set(pe.flatMap(e => e.tm))].filter(teamShown).sort(byTeamName).forEach(T => {
       const te = pe.filter(e => e.tm.includes(T));
       const tn = add({id: uid(pn.id, T === NO_TEAM ? "no-team" : T), level: "team", name: T, project: P, team: T, parent: pn.id, kids: [], epics: te});
       if (!R) return;
@@ -3915,7 +3917,7 @@ function cyPodsOf(epics) {                                       // the pods of 
   const R = podRegistry(), by = new Map();
   epics.forEach(e => { const seen = new Set(); (e.pl || []).forEach(l => { const k = l.toLowerCase(), id = e.p + "\n" + k; if (seen.has(id)) return; seen.add(id);
     if (!by.has(id)) by.set(id, {project: e.p, key: k, name: R.reg.get(k).name, sp: [...(R.psp.get(id) || [])].sort(), epics: []}); by.get(id).epics.push(e); }); });
-  return [...by.values()].map(p => ({...p, teams: [...new Set(p.epics.flatMap(e => e.tm))].sort(byTeamName)}))
+  return [...by.values()].map(p => ({...p, teams: [...new Set(p.epics.flatMap(e => e.tm))].filter(teamShown).sort(byTeamName)}))
     .sort((a, b) => a.name.localeCompare(b.name, "en", {sensitivity: "base", numeric: true}) || a.project.localeCompare(b.project));
 }
 function cyPodFig(epics, planned) {                              // idle: a pod of the release with no epic planned in the selected cycles (the chosen pods only, when pods are chosen); wip: more than CY.podWip epics with the status In Progress, Validation not counted, among the epics planned in the selected cycles
