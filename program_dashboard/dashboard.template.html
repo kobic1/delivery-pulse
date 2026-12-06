@@ -3031,7 +3031,7 @@ function renderCapabilities() {
     const list = byP.get(P), pn = bn.add("project", P, null, {project: P, list});
     if (!projectsAll.includes(P)) return pn;
     const known = list.filter(e => recs.has(e[0])), unk = list.filter(e => !recs.has(e[0])), tms = e => teamsOf(recs.get(e[0]));
-    [...new Set(known.flatMap(tms))].filter(teamShown).sort(byTeamName).forEach(T => {
+    [...new Set(known.flatMap(tms))].sort(byTeamName).forEach(T => {
       const te = known.filter(e => tms(e).includes(T)), tn = bn.add("team", T, pn, {project: P, team: T, list: te});
       if (!R) return;
       const keys = new Map(); te.forEach(e => plOf(e).forEach(k => { if (!keys.has(k)) keys.set(k, []); keys.get(k).push(e); }));
@@ -4686,7 +4686,7 @@ function renderMeta() {
   document.getElementById("meta").textContent = DATA.refreshedAt
     ? `Refreshed ${fmtT(DATA.refreshedAt)} from Jira (${DATA.refreshedStats.epics} epics and ${DATA.refreshedStats.bugs} bugs changed since the ${fmtT(DATA.generated)} snapshot) · ${DATA.epics.length} epics · ${DATA.bugs.length} bugs`
     : `Snapshot · data as of ${fmtT(DATA.generated)}${stamps}`;
-  document.getElementById("meta").title = `${DATA.epics.length.toLocaleString("en-US")} epics and ${DATA.bugs.length.toLocaleString("en-US")} bugs from ${DATA.projects.length} projects`;
+  document.getElementById("meta").title = `${DATA.epics.length.toLocaleString("en-US")} epics and ${DATA.bugs.length.toLocaleString("en-US")} bugs from ${DATA.projects.length} ${DATA.projects.length === 1 ? "project" : "projects"}`;
   document.getElementById("badge").textContent = DATA.refreshedAt ? "Refreshed" : "Snapshot";
   const asof = document.getElementById("asof"); if (asof && !asof.dataset.hold) { asof.textContent = stampText(); asof.dataset.tip = stampTip(); asof.dataset.link = "0"; }
 }

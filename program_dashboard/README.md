@@ -416,6 +416,15 @@ Projects and releases are the `PROJECTS` / `RELEASES` lists at the top of `build
 `CURRENT_RELEASE` and `PROVISIONAL` set the default release and which releases are marked provisional.
 **A project added to `PROJECTS` needs a full build** (`python3 program_dashboard/build_dashboard.py`, no flag): the epics, their changelogs (cycle time, release join dates) and the release windows are read only by the full pull, and the `--add-*` flags re-read the other sections only for the epics already in `build/program_data.json`, which holds none of the new project's. After the full build every section, filter chip, chart and link follows the list by itself (the page iterates `DATA.projects`); the project's pod labels use the plain `pod` pattern unless `release_planning/config_<project>.json` exists.
 **A project key that is a reserved JQL word** (`INT`: Jira answers "'INT' is a reserved JQL word. You must surround it in quotation marks") is listed in `JQL_RESERVED_KEYS` in `build_dashboard.py`, which `definitions()` writes into the payload (`DATA.defs.jqlReservedKeys`; the page keeps an equal fallback literal). Every query that names a project key goes through `pkey` / `pkeys` (the collector) or `pkey` / `pkeys` (the page): a reserved key is quoted, every other key is left as it is, so the other projects' queries are unchanged. `tests/test_program_dashboard.py` scans both sources and fails on a project key interpolated without the helper; the browser suites check that every link and every Refresh query quotes `"INT"`.
+## A separate dashboard for one project (scopes)
+A department that wants Delivery Pulse for its own project gets the same page, built from the same code and template, with its own project list: `DP_SCOPE=<name>` reads `program_dashboard/scopes/<name>.json`
+(`title`, `projects`, `products`). Unset, nothing changes. `cxrec.json` is the first one (project CXREC, no products). Every mode flag, `--sandbox` and `--reuse` work as usual; the build lands in
+`build/<name>/` (its own `program_data.json`, `Delivery Pulse (artifact).html`, caches) so it never touches the Delivery Pulse files, and the tab title and heading carry the scope's `title`.
+The rules do not change: a scope is a CXone-style project on the CXone releases (quarterly dated versions, Epic Team, Commitment Type, Target Sprint, the customer-found bug rule). A project with its own release
+numbering is a product (`PRODUCTS`) instead. Each scope is published to its own artifact (own usage statistics, same `db` rules) and needs its own build job and gate thresholds in the private pipeline.
+**Before a scope's page is called ready**, `DP_SCOPE=<name> python3 program_dashboard/reconcile_jira.py` re-counts the epics (per release and status) and the bugs (per status) in Jira with the build's own JQL and
+compares them with the saved data; it also checks the pull is fresh and the current release has epics. Exit 1 means do not publish.
+
 Reuses `dashboards/edct_from_jira.py` for the Jira client and EDCT. The output contains epic titles and
 internal figures: `program_dashboard/build/` is git-ignored, never commit it.
 

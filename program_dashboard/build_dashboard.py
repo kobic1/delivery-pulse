@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -51,6 +52,17 @@ _spec.loader.exec_module(RPM)
 
 PROJECTS = ["PMN", "CXCO", "CXSUP", "CXWFM", "CXINT", "INT", "WFM"]         # the CXone projects: one release train (26.4, 27.1 ...) with dated Jira versions. WFM is also a product of its own (PRODUCTS): it is listed here for the epics it plans in the CXone releases, and keeps its own bug rules (BUG_EXCLUDE_JQL, CFB_LINK_JQL)
 PRODUCTS = ["WFM", "EEM", "ESP", "EMOB", "PMSTND"]                                             # not CXone: one project each, its own fix versions (9.0, 9.4, ESP27.1), resolved by product_releases.py
+# A separate dashboard for one project set (a scope): DP_SCOPE=<name> reads scopes/<name>.json {title, projects, products}. Unset = the Delivery Pulse above, unchanged.
+# The scope's page is its own build (build/<name>/), its own title and its own artifact; the template and every rule stay the same, so an improvement reaches both.
+SCOPE = os.environ.get("DP_SCOPE", "").strip()
+SCOPE_CFG: dict = {}
+if SCOPE:
+    if not re.fullmatch(r"[a-z0-9_-]+", SCOPE) or not (HERE / "scopes" / f"{SCOPE}.json").is_file():
+        raise SystemExit(f"DP_SCOPE={SCOPE!r}: there is no program_dashboard/scopes/{SCOPE}.json (names are lower-case letters, digits, - and _)")
+    SCOPE_CFG = json.loads((HERE / "scopes" / f"{SCOPE}.json").read_text(encoding="utf-8"))
+    PROJECTS, PRODUCTS = list(SCOPE_CFG["projects"]), list(SCOPE_CFG.get("products", []))
+TITLE = SCOPE_CFG.get("title", "Delivery Pulse")                                  # the page title and heading
+BUILD_DIR = HERE / "build" / SCOPE if SCOPE else HERE / "build"                   # git-ignored, one folder per scope
 FIXES_LINK_PRODUCTS = ["WFM", "EEM", "ESP", "EMOB"]                                  # the products whose Fixes-linked bugs are customer-found; PMSTND (added 2026-11-12) keeps the standard rule
 CFB_LINK_TYPE, CFB_LINK_JQL = "Fixes", 'issueLinkType = "fixes"'                  # the non-CXone products (WFM, EMOB, EEM, ESP) also count a bug that has a Fixes link as customer-found (owner decision, 2026-11-12); CXone keeps reporter or Salesforce case only
 BUG_EXCLUDE_JQL = {"WFM": '(issueLinkType is EMPTY OR issueLinkType != "clones")'}      # extra condition on a project's bug pull (owner decision, 2026-11-12): WFM counts its bugs without the ones that have a "clones" link. CXWFM is not WFM and is not touched
@@ -108,12 +120,12 @@ BUG_FIELDS = ["summary", "status", "priority", "created", "resolutiondate", "res
 AX_JQL = '(summary ~ "\\"[Accessibility]*\\"" OR labels = DWP_Accessibility_Defect)'
 CFB_ACCOUNT = os.environ.get("CFB_REPORTER_ID") or json.loads((HERE.parent / "release_closure" / "config_pmn.json").read_text())["cfb_reporter"]      # CFB_REPORTER_ID wins, so the id can leave the tracked config
 
-DATA_PATH = HERE / "build" / "program_data.json"
+DATA_PATH = BUILD_DIR / "program_data.json"
 TEMPLATE = HERE / "dashboard.template.html"
-OUT = HERE / "build" / "Delivery Pulse.html"                      # standalone file, open in a browser
-OUT_ARTIFACT = HERE / "build" / "Delivery Pulse (artifact).html"  # body-only page for the Artifact tool
-OUT_SANDBOX = HERE / "build" / "Delivery Pulse (sandbox).html"                    # --sandbox: the same page with a banner; the two live files above are not touched
-OUT_SANDBOX_ARTIFACT = HERE / "build" / "Delivery Pulse (sandbox artifact).html"  # --sandbox: publish this one to the separate Sandbox artifact, never to the live one
+OUT = BUILD_DIR / "Delivery Pulse.html"                      # standalone file, open in a browser
+OUT_ARTIFACT = BUILD_DIR / "Delivery Pulse (artifact).html"  # body-only page for the Artifact tool
+OUT_SANDBOX = BUILD_DIR / "Delivery Pulse (sandbox).html"                    # --sandbox: the same page with a banner; the two live files above are not touched
+OUT_SANDBOX_ARTIFACT = BUILD_DIR / "Delivery Pulse (sandbox artifact).html"  # --sandbox: publish this one to the separate Sandbox artifact, never to the live one
 SANDBOX = False                                                                     # set by --sandbox
 
 
@@ -645,13 +657,14 @@ def collect_cfb(j) -> dict:
         if flag[i["key"]] and (f.get("status") or {}).get("name") not in BUG_CLOSED:
             rec["rt"] = re.sub(r"\s+", " ", texts[i["key"]]).strip()[:320]      # an excerpt of an edited analysis, only for bugs that are still open
         bugs[i["key"]] = rec
-    allopen = j.search(f'issuetype = Bug AND {CFB_JQL} AND status not in ({BUG_CLOSED_JQL})', ["project"])
+    own = f"project in ({pkeys(PROJECTS)}) AND " if SCOPE else ""             # a scope's page carries its own projects' count only, never the other projects' (the default page keeps ALL projects)
+    allopen = j.search(f'{own}issuetype = Bug AND {CFB_JQL} AND status not in ({BUG_CLOSED_JQL})', ["project"])
     by = {}
     for i in allopen:
         pk = (i["fields"].get("project") or {}).get("key") or i["key"].split("-")[0]
         by[pk] = by.get(pk, 0) + 1
     print(f"CFB: {len(bugs)} bugs in the six projects ({sum(v['rca'] for v in bugs.values())} with an edited analysis, {ntemplates} template texts learned); "
-          f"{len(allopen)} open across all projects", flush=True)
+          f"{len(allopen)} open across {'the scope' if SCOPE else 'all projects'}", flush=True)
     return {"bugs": bugs, "templates": ntemplates, "tpl": tpl, "allOpen": len(allopen), "allOpenByProject": by,
             "pulledAt": dt.datetime.now().astimezone().isoformat(timespec="minutes")}
 
@@ -920,7 +933,7 @@ def pull_epics(j) -> list:
 
 CHANGELOG_CACHE_VERSION = 1           # bump when analyse() changes what it returns: an older cache is then ignored
 CHANGELOG_CACHE_HOURS = 24            # a cache older than this is ignored (one full read a day, the same rhythm as the pull request feed)
-CHANGELOG_CACHE_OUT = HERE / "build" / "changelog_cache.json"
+CHANGELOG_CACHE_OUT = BUILD_DIR / "changelog_cache.json"
 
 
 class ChangelogCache:
@@ -1248,7 +1261,7 @@ def drop_people(data: dict) -> None:
         rec.pop("as", None)
 
 
-USAGE_CALENDAR_PATH = HERE / "build" / "usage_calendar.json"
+USAGE_CALENDAR_PATH = BUILD_DIR / "usage_calendar.json"
 
 
 def w1_of(win) -> dt.date:
@@ -1293,6 +1306,15 @@ def save_data(data: dict) -> None:
     os.replace(tmp, DATA_PATH)
 
 
+def retitle(fragment: str, title: str) -> str:
+    """A scope's own name in the tab title and the heading (the template names no project); the default title leaves the page as it is."""
+    if title == "Delivery Pulse":
+        return fragment
+    assert fragment.count("<title>Delivery Pulse</title>") == 1 and fragment.count('<h1 tabindex="-1">Delivery Pulse</h1>') == 1
+    return (fragment.replace("<title>Delivery Pulse</title>", f"<title>{html.escape(title)}</title>")
+            .replace('<h1 tabindex="-1">Delivery Pulse</h1>', f'<h1 tabindex="-1">{html.escape(title)}</h1>'))
+
+
 def sandbox_fragment(fragment: str, build: dict) -> str:
     """The Sandbox build: a new tab title and a banner above the page naming the branch, the commit and the build time, so nobody
     mistakes a test build for the live dashboard. The banner is plain markup in the flow (not sticky), so the page's own sticky
@@ -1307,8 +1329,9 @@ def sandbox_fragment(fragment: str, build: dict) -> str:
               'padding:8px 16px;font-weight:500;font-size:14px;line-height:1.4;text-align:center">'
               f'<b>Sandbox build</b> · {html.escape(what)} · built {html.escape(str(build.get("at", "")))} · not the live dashboard: '
               'it can differ from it and can be reset at any time.</div>\n')
-    assert fragment.count("<title>Delivery Pulse</title>") == 1 and fragment.count('<header class="top gutter">') == 1
-    return fragment.replace("<title>Delivery Pulse</title>", "<title>Delivery Pulse Sandbox</title>").replace('<header class="top gutter">', banner + '<header class="top gutter">', 1)
+    title = f"<title>{html.escape(TITLE)}</title>"
+    assert fragment.count(title) == 1 and fragment.count('<header class="top gutter">') == 1
+    return fragment.replace(title, f"<title>{html.escape(TITLE)} Sandbox</title>").replace('<header class="top gutter">', banner + '<header class="top gutter">', 1)
 
 
 def current_bugs(bugs: list) -> list:
@@ -1338,6 +1361,7 @@ def render(data: dict) -> None:
     data["bugs"] = current_bugs(data["bugs"])
     data["projRules"] = proj_rules(PROJECTS)                          # the rules are code, not data: an older snapshot drawn again gets today's
     fragment = TEMPLATE.read_text(encoding="utf-8")
+    fragment = retitle(fragment, TITLE)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     assert fragment.count("/*__DATA__*/null") == 1
     fragment = fragment.replace("/*__DATA__*/null", payload)
@@ -1345,7 +1369,7 @@ def render(data: dict) -> None:
     if SANDBOX:                                                                              # the banner goes in BEFORE the usage bundle: its strings contain the page's own header markup, which the banner step counts
         fragment = sandbox_fragment(fragment, data["build"])
     fragment = usage_bundle.inline_into(fragment, usage_calendar(data))                     # the browser port of the usage report (the owner-only Usage view)
-    fragment = ft_calendar.inline_into(fragment, HERE / "build" / "ft_events.json")
+    fragment = ft_calendar.inline_into(fragment, BUILD_DIR / "ft_events.json")
     out_artifact.write_text(fragment, encoding="utf-8")
 
     head = ""
