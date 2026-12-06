@@ -227,6 +227,8 @@ def build_managerial_reporter(
         force=force,
         project_filter=project_filter,
         custom_views=custom_views if custom_views_only else None,
+        welcome_html=ms_cfg.get("custom_view_welcome"),
+        welcome_state_path=alerting_cfg.get("managerial_welcome_file", ".managerial_welcome.json"),
     )
 
 

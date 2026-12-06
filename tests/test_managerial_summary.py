@@ -89,3 +89,51 @@ def test_custom_view_filters_rules_and_sends_one_message(tmp_path):
     assert "CXWFM-1" in html
     assert "CXWFM-2" not in html and "PMSTND-3" not in html
     assert reporter.run_custom_views()["skipped"] == 1   # once-a-day guard
+
+
+def _welcome_reporter(tmp_path, sender, override=None):
+    engine = MagicMock(); engine.evaluate_all.return_value = []
+    registry = MagicMock(); registry.find_by_email.return_value = None
+    return ManagerialSummaryReporter(
+        engine=engine, formatter=MagicMock(), sender=sender, registry=registry,
+        rules_path="config/rules.yaml", subscribers_by_project={},
+        state_path=str(tmp_path / "mgr.json"),
+        welcome_html="<p>WELCOME</p>", welcome_state_path=str(tmp_path / "welcome.json"),
+        override_recipient=override,
+        custom_views=[
+            {"recipient": "a@co.com", "welcome": True, "projects": ["PMN"], "rule_ids": []},
+            {"recipient": "b@co.com", "projects": ["PMN"], "rule_ids": []},   # no welcome flag
+        ],
+    )
+
+
+def _bodies(sender):
+    return [c.args[0]["message"] for c in sender.send.call_args_list]
+
+
+def test_welcome_sent_once_before_first_view_only_for_flagged(tmp_path):
+    sender = MagicMock(); sender.send.return_value = True
+    _welcome_reporter(tmp_path, sender).run_custom_views()
+    bodies = _bodies(sender)
+    assert bodies.count("<p>WELCOME</p>") == 1            # only a@, not b@
+    assert bodies[0] == "<p>WELCOME</p>"                    # welcome precedes a@'s view
+    sender.send.reset_mock()
+    _welcome_reporter(tmp_path, sender).run_custom_views()  # a later run (new day / new runner state)
+    assert "<p>WELCOME</p>" not in _bodies(sender)
+
+
+def test_failed_welcome_is_retried(tmp_path):
+    sender = MagicMock(); sender.send.return_value = False
+    _welcome_reporter(tmp_path, sender).run_custom_views()
+    sender.send.return_value = True; sender.send.reset_mock()
+    _welcome_reporter(tmp_path, sender).run_custom_views()
+    assert _bodies(sender).count("<p>WELCOME</p>") == 1
+
+
+def test_override_sample_shows_welcome_but_does_not_record_it(tmp_path):
+    sender = MagicMock(); sender.send.return_value = True
+    _welcome_reporter(tmp_path, sender, override="me@co.com").run_custom_views()
+    assert "<p>WELCOME</p>" in _bodies(sender)
+    sender.send.reset_mock()
+    _welcome_reporter(tmp_path, sender).run_custom_views()   # real run still sends it
+    assert _bodies(sender).count("<p>WELCOME</p>") == 1

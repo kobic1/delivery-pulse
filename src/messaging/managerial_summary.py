@@ -47,9 +47,15 @@ class ManagerialSummaryReporter:
         force: bool = False,
         project_filter: list[str] | None = None,
         custom_views: list[dict] | None = None,
+        welcome_html: str | None = None,
+        welcome_state_path: str = ".managerial_welcome.json",
     ):
         self._engine = engine
         self._custom_views = [v for v in (custom_views or []) if v.get("recipient")]
+        # One-time welcome for views flagged `welcome: true`. Kept in its own file (not
+        # the daily guard's) so CI can persist it between runs without side effects.
+        self._welcome_html = welcome_html
+        self._welcome_path = welcome_state_path
         self._formatter = formatter
         self._sender = sender
         self._registry = registry
@@ -158,6 +164,7 @@ class ManagerialSummaryReporter:
             name = person.display_name if person else email.split("@")[0].replace(".", " ").title()
             html = self._build_html(name, projects, view_matches, rule_lookup, date_str)
             target = self._override or email
+            self._maybe_send_welcome(view, email, target)
             if self._sender.send({"message": html}, recipient_email=target):
                 stats["sent"] += 1
                 logger.info("Custom view sent → %s (projects=%s)", target, projects)
@@ -170,6 +177,40 @@ class ManagerialSummaryReporter:
 
         logger.info("Managerial custom views complete: %s", stats)
         return stats
+
+    def _maybe_send_welcome(self, view: dict, email: str, target: str) -> None:
+        """Send the one-time welcome before a view's first message. An override send
+        (a sample) always shows it and never records it."""
+        if not (view.get("welcome") and self._welcome_html):
+            return
+        sent = self._load_json(self._welcome_path)
+        if not self._override and email in sent:
+            return
+        if self._sender.send({"message": self._welcome_html}, recipient_email=target):
+            logger.info("Welcome message sent → %s", target)
+            if not self._override:
+                sent[email] = datetime.utcnow().strftime("%Y-%m-%d")
+                self._save_json(self._welcome_path, sent)
+        else:
+            logger.error("Welcome message FAILED → %s (will retry next run)", target)
+
+    @staticmethod
+    def _load_json(path: str) -> dict:
+        if os.path.exists(path):
+            try:
+                with open(path) as f:
+                    return json.load(f)
+            except (json.JSONDecodeError, OSError):
+                logger.warning("Could not read %s; starting fresh", path)
+        return {}
+
+    @staticmethod
+    def _save_json(path: str, data: dict) -> None:
+        try:
+            with open(path, "w") as f:
+                json.dump(data, f, indent=2)
+        except OSError as exc:
+            logger.warning("Could not write %s: %s", path, exc)
 
     # ------------------------------------------------------------------
     # Once-a-day state (separate from the alert dedup store)

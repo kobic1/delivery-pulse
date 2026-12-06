@@ -61,6 +61,13 @@ jobs:
         run: |
           python main.py --managerial-summary --project CXSUP --project CXWFM
 
+      - name: Restore welcome-sent state (custom views)
+        uses: actions/cache/restore@v4
+        with:
+          path: .managerial_welcome.json
+          key: custom-view-welcome-${{ github.run_id }}
+          restore-keys: custom-view-welcome-
+
       - name: Send managerial custom views (production-bug rules only)
         env:
           JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
@@ -70,6 +77,13 @@ jobs:
           SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
         run: |
           python main.py --managerial-custom-views
+
+      - name: Save welcome-sent state (custom views)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .managerial_welcome.json
+          key: custom-view-welcome-${{ github.run_id }}
 
       - name: Get today's date (for WFM dedup key)
         id: today

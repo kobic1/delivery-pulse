@@ -109,6 +109,15 @@ managerial_summary:
   # custom_views — one recipient, own project list AND own rule list, sent as a single
   # combined message by its own run (--managerial-custom-views). These recipients are
   # NOT in subscribers_by_project, so they never get the full rollup as well.
+  # custom_view_welcome — sent once, before a view's first message, to views with
+  # `welcome: true`. Sent-state lives in .managerial_welcome.json (kept between CI runs
+  # by an Actions cache step), so each subscriber gets it a single time.
+  custom_view_welcome: >-
+    <p>Hi,</p>
+    <p>You have been subscribed to the <strong>Jira Production Alerting System</strong>
+    by Kobi Cohen.</p>
+    <p>Starting today, you will receive daily notifications about production cases
+    requiring your attention.</p>
   custom_views:
     - recipient: tomer.daniel@nice.com
       projects: [PMN, WFM, CXWFM, CXINT, EEM, WFMDEVOPS, CXCO, CXSUP]
@@ -128,6 +137,22 @@ managerial_summary:
         - cfb_regression_field_empty
         - prod_bugs_sla_warning
         - prod_bugs_sla_breached
+    - recipient: zorik.glozman@nice.com
+      welcome: true
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
+    - recipient: alon.bensimon@nice.com
+      welcome: true
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
 
 logging:
   level: "INFO"
