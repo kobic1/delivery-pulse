@@ -422,7 +422,7 @@ internal figures: `program_dashboard/build/` is git-ignored, never commit it.
 
 ## A separate dashboard for one project (scopes)
 A department that wants Delivery Pulse for its own project gets the same page, built from the same code and template, with its own project list: `DP_SCOPE=<name>` reads `program_dashboard/scopes/<name>.json`
-(`title`, `projects`, `products`). Unset, nothing changes. `cxrec.json` is the first one (project CXREC, no products). Every mode flag, `--sandbox` and `--reuse` work as usual; the build lands in
+(`title`, `projects`, `products`). Unset, nothing changes. `cxrec.json` is the first one (projects CXREC, CXQM and CXFI, no products). Every mode flag, `--sandbox` and `--reuse` work as usual; the build lands in
 `build/<name>/` (its own `program_data.json`, `Delivery Pulse (artifact).html`, caches) so it never touches the Delivery Pulse files, and the tab title and heading carry the scope's `title`.
 The rules do not change: a scope is a CXone-style project on the CXone releases (quarterly dated versions, Epic Team, Commitment Type, Target Sprint, the customer-found bug rule). A project with its own release
 numbering is a product (`PRODUCTS`) instead. Each scope is published to its own artifact (own usage statistics, same `db` rules) and needs its own build job and gate thresholds in the private pipeline.

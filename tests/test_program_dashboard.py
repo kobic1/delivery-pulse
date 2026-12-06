@@ -680,11 +680,11 @@ def test_the_default_scope_is_delivery_pulse_unchanged(monkeypatch, restore_defa
 
 def test_the_cxrec_scope_is_one_project_with_its_own_build_folder_and_title(monkeypatch, restore_default_scope):
     bd = _load_with_scope(monkeypatch, "cxrec")
-    assert bd.PROJECTS == ["CXREC"] and bd.PRODUCTS == [] and bd.TITLE == "CXREC"
+    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == [] and bd.TITLE == "CXREC"
     for path in (bd.DATA_PATH, bd.OUT, bd.OUT_ARTIFACT, bd.OUT_SANDBOX, bd.OUT_SANDBOX_ARTIFACT, bd.CHANGELOG_CACHE_OUT, bd.USAGE_CALENDAR_PATH):
         assert path.parent == HERE / "build" / "cxrec"                     # never the Delivery Pulse files
     assert bd.proj_rules(bd.PROJECTS) == {}                                # no project-specific bug rule: CXone's standard customer-found rule
-    assert bd.pkeys(bd.PROJECTS) == "CXREC"                                # not a reserved JQL word
+    assert bd.pkeys(bd.PROJECTS) == "CXREC, CXQM, CXFI"                    # none is a reserved JQL word
 
 
 @pytest.mark.parametrize("name", ["nope", "../cxrec", "CXREC", "cx rec", "", "  "])
@@ -720,7 +720,7 @@ def test_a_scopes_open_customer_found_count_is_its_own_projects_only(monkeypatch
     bd = _load_with_scope(monkeypatch, "cxrec")
     bd.collect_cfb(FakeJira())
     open_q = [q for q in sent if "status not in" in q]
-    assert len(open_q) == 1 and open_q[0].startswith("project in (CXREC) AND issuetype = Bug")      # never the other projects' open bugs in a scope's page
+    assert len(open_q) == 1 and open_q[0].startswith("project in (CXREC, CXQM, CXFI) AND issuetype = Bug")      # never the other projects' open bugs in a scope's page
     sent.clear()
     bd = _load_with_scope(monkeypatch, None)
     bd.collect_cfb(FakeJira())
