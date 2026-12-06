@@ -680,7 +680,8 @@ def test_the_default_scope_is_delivery_pulse_unchanged(monkeypatch, restore_defa
 
 def test_the_cxrec_scope_is_one_project_with_its_own_build_folder_and_title(monkeypatch, restore_default_scope):
     bd = _load_with_scope(monkeypatch, "cxrec")
-    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == [] and bd.TITLE == "CXREC"
+    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == ["MS", "VAAS", "VOC", "ENG"] and bd.TITLE == "CXREC"
+    assert bd.RELEASE_LINE["ENG"] == "Engage/" and "ENG" in bd.ALL_RELEASE_PRODUCTS and not {"MS", "VAAS", "VOC"} & set(bd.ALL_RELEASE_PRODUCTS)      # ENG offers its Engage releases; the other three show the running Major
     for path in (bd.DATA_PATH, bd.OUT, bd.OUT_ARTIFACT, bd.OUT_SANDBOX, bd.OUT_SANDBOX_ARTIFACT, bd.CHANGELOG_CACHE_OUT, bd.USAGE_CALENDAR_PATH):
         assert path.parent == HERE / "build" / "cxrec"                     # never the Delivery Pulse files
     assert bd.proj_rules(bd.PROJECTS) == {}                                # no project-specific bug rule: CXone's standard customer-found rule

@@ -28,7 +28,7 @@ RUN_OPEN_EPICS, RUN_OPEN_ALL, RUN_RECENT = 1, 5, 3
 HIGH_RATIO, MEDIUM_RATIO = 2.0, 1.2
 PLACEHOLDER_RX = re.compile(r"future|do not clone", re.I)
 OLD_PI_RX = re.compile(r"^PI\.")
-NAME_RX = re.compile(r"^(?P<line>[A-Za-z_]*)(?P<nums>\d+(?:\.\d+)*)$")
+NAME_RX = re.compile(r"^(?P<line>[A-Za-z_]*/?)(?P<nums>\d+(?:\.\d+)*)$")
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 MONTHLY_RX = re.compile(r"^(?P<line>PM) (?P<month>" + "|".join(MONTHS) + r") Hotfix (?P<yy>\d{2})$")      # PMSTND ships a hotfix release every month: "PM November Hotfix 26"
 

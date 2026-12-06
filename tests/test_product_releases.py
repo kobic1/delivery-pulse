@@ -161,3 +161,16 @@ def test_monthly_hotfix_names_read_as_year_and_month_and_pmstnd_offers_only_thos
     assert PR.resolve_all("PM", rows, dt.date(2026, 12, 3), line="PM Hotfix", by_month=True)["major"]["name"] == "PM December Hotfix 26"
     assert PR.resolve_all("PM", rows, dt.date(2026, 8, 3), line="PM Hotfix", by_month=True)["major"]["name"] == "PM June Hotfix 26"      # no August version: the latest before it
     assert PR.resolve_all("PM", rows, dt.date(2026, 2, 3), line="PM Hotfix", by_month=True)["major"]["name"] == "PM May Hotfix 26"       # all later: the first
+
+
+def test_a_line_slash_number_name_is_a_release_and_only_its_own_line_is_offered():
+    """ENG names its releases Engage/8.0, CC/10.1, PbP/8.0: several product lines in one project. The Engage line is offered; the default is the one due soonest (not an overdue older one)."""
+    assert PR.split_name("Engage/8.0") == ("Engage/", (8, 0)) and PR.tier_of("Engage/8.0") == "major" and PR.tier_of("Engage/8.0.2") == "minor"
+    assert PR.split_name("Engage/Backlog") is None and PR.split_name("CC/10.1") == ("CC/", (10, 1))
+    assert PR.is_candidate({"name": "Engage/8.0"}) and not PR.is_candidate({"name": "Engage/8.0", "released": True})
+    names_ = ["Engage/8.1", "Engage/7.5", "CC/10.1", "Engage/8.0", "Engage/8.0.2", "PbP/8.0"]
+    due = {"Engage/7.5": "2024-12-11", "Engage/8.0": "2026-12-24", "Engage/8.1": "2027-03-30"}
+    rows = [dict(row(n, 1, 1, 1), release=due.get(n)) for n in names_]
+    res = PR.resolve_all("ENG", rows, dt.date(2026, 12, 6), line="Engage/")
+    assert res["releases"] == ["Engage/7.5", "Engage/8.0", "Engage/8.0.2", "Engage/8.1"]
+    assert res["major"]["name"] == "Engage/8.0"                                                  # due soonest and not yet past
