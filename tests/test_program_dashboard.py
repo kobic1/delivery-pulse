@@ -680,7 +680,7 @@ def test_the_default_scope_is_delivery_pulse_unchanged(monkeypatch, restore_defa
 
 def test_the_cxrec_scope_is_one_project_with_its_own_build_folder_and_title(monkeypatch, restore_default_scope):
     bd = _load_with_scope(monkeypatch, "cxrec")
-    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == ["MS", "VAAS", "VOC", "ENG"] and bd.TITLE == "CXREC"
+    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == ["MS", "VAAS", "VOC", "ENG"] and bd.TITLE == "Recording Delivery Pulse"
     assert bd.RELEASE_LINE["ENG"] == "Engage/" and "ENG" in bd.ALL_RELEASE_PRODUCTS and not {"MS", "VAAS", "VOC"} & set(bd.ALL_RELEASE_PRODUCTS)      # ENG offers its Engage releases; the other three show the running Major
     for path in (bd.DATA_PATH, bd.OUT, bd.OUT_ARTIFACT, bd.OUT_SANDBOX, bd.OUT_SANDBOX_ARTIFACT, bd.CHANGELOG_CACHE_OUT, bd.USAGE_CALENDAR_PATH):
         assert path.parent == HERE / "build" / "cxrec"                     # never the Delivery Pulse files
@@ -705,9 +705,9 @@ def test_the_real_template_is_retitled_and_a_cxrec_sandbox_build_keeps_the_scope
     bd = _load_with_scope(monkeypatch, "cxrec")
     page = (HERE / "dashboard.template.html").read_text(encoding="utf-8")
     out = bd.retitle(page, bd.TITLE)
-    assert out.count("<title>CXREC</title>") == 1 and out.count('<h1 tabindex="-1">CXREC</h1>') == 1
+    assert out.count("<title>Recording Delivery Pulse</title>") == 1 and out.count('<h1 tabindex="-1">Recording Delivery Pulse</h1>') == 1
     boxed = bd.sandbox_fragment(out, {"sha": "abc1234", "dirty": False, "at": "2026-01-01T00:00+02:00"})
-    assert "<title>CXREC Sandbox</title>" in boxed and 'class="sandbox-banner"' in boxed
+    assert "<title>Recording Delivery Pulse Sandbox</title>" in boxed and 'class="sandbox-banner"' in boxed
 
 
 def test_a_scopes_open_customer_found_count_is_its_own_projects_only(monkeypatch, restore_default_scope):
