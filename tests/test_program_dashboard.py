@@ -5,8 +5,11 @@ import re
 import sys
 from pathlib import Path
 
+import os
+
 import pytest
 
+os.environ.pop("DP_SCOPE", None)                  # a scope set in the shell must not turn the default-scope tests into scope tests
 HERE = Path(__file__).resolve().parent.parent / "program_dashboard"
 sys.path.insert(0, str(HERE))
 import build_dashboard as BD  # noqa: E402
@@ -648,3 +651,77 @@ def test_a_product_pull_in_its_isolated_copy_still_reads_the_bugs_of_its_own_pro
 def test_an_older_snapshot_that_holds_wfm_bugs_loses_them_on_save_and_keeps_the_others():
     bugs = [{"k": "WFM-1", "p": "WFM"}, {"k": "CXWFM-1", "p": "CXWFM"}, {"k": "PMN-1", "p": "PMN"}, {"k": "OLD-1", "p": "OLD"}]
     assert [b["k"] for b in BD.current_bugs(bugs)] == ["CXWFM-1", "PMN-1"]
+
+
+# ---- scopes: a separate dashboard for one project set (DP_SCOPE), the same code and template ----
+def _load_with_scope(monkeypatch, scope):
+    import importlib
+    if scope is None:
+        monkeypatch.delenv("DP_SCOPE", raising=False)
+    else:
+        monkeypatch.setenv("DP_SCOPE", scope)
+    return importlib.reload(BD)
+
+
+@pytest.fixture
+def restore_default_scope():
+    yield
+    import importlib, os
+    os.environ.pop("DP_SCOPE", None)
+    importlib.reload(BD)
+
+
+def test_the_default_scope_is_delivery_pulse_unchanged(monkeypatch, restore_default_scope):
+    bd = _load_with_scope(monkeypatch, None)
+    assert bd.SCOPE == "" and bd.TITLE == "Delivery Pulse" and bd.BUILD_DIR == HERE / "build"
+    assert bd.DATA_PATH == HERE / "build" / "program_data.json" and bd.OUT_ARTIFACT.parent == HERE / "build"
+    assert bd.PROJECTS[:2] == ["PMN", "CXCO"] and "WFM" in bd.PRODUCTS
+
+
+def test_the_cxrec_scope_is_one_project_with_its_own_build_folder_and_title(monkeypatch, restore_default_scope):
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    assert bd.PROJECTS == ["CXREC", "CXQM", "CXFI"] and bd.PRODUCTS == [] and bd.TITLE == "CXREC"
+    for path in (bd.DATA_PATH, bd.OUT, bd.OUT_ARTIFACT, bd.OUT_SANDBOX, bd.OUT_SANDBOX_ARTIFACT, bd.CHANGELOG_CACHE_OUT, bd.USAGE_CALENDAR_PATH):
+        assert path.parent == HERE / "build" / "cxrec"                     # never the Delivery Pulse files
+    assert bd.proj_rules(bd.PROJECTS) == {}                                # no project-specific bug rule: CXone's standard customer-found rule
+    assert bd.pkeys(bd.PROJECTS) == "CXREC, CXQM, CXFI"                    # none is a reserved JQL word
+
+
+@pytest.mark.parametrize("name", ["nope", "../cxrec", "CXREC", "cx rec", "", "  "])
+def test_an_unknown_or_unsafe_scope_name_stops_the_build(monkeypatch, restore_default_scope, name):
+    with pytest.raises(SystemExit):
+        _load_with_scope(monkeypatch, name)
+
+
+def test_retitle_names_the_scope_in_the_tab_and_the_heading_only(monkeypatch):
+    page = '<title>Delivery Pulse</title>\n<h1 tabindex="-1">Delivery Pulse</h1><p>Delivery Pulse: link dropped</p>'
+    assert BD.retitle(page, "Delivery Pulse") == page
+    out = BD.retitle(page, "Delivery Pulse <X&Y>")
+    assert out.startswith("<title>Delivery Pulse &lt;X&amp;Y&gt;</title>") and '<h1 tabindex="-1">Delivery Pulse &lt;X&amp;Y&gt;</h1>' in out and out.endswith("<p>Delivery Pulse: link dropped</p>")
+
+
+def test_the_real_template_is_retitled_and_a_cxrec_sandbox_build_keeps_the_scope_name(monkeypatch, restore_default_scope):
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    page = (HERE / "dashboard.template.html").read_text(encoding="utf-8")
+    out = bd.retitle(page, bd.TITLE)
+    assert out.count("<title>CXREC</title>") == 1 and out.count('<h1 tabindex="-1">CXREC</h1>') == 1
+    boxed = bd.sandbox_fragment(out, {"sha": "abc1234", "dirty": False, "at": "2026-01-01T00:00+02:00"})
+    assert "<title>CXREC Sandbox</title>" in boxed and 'class="sandbox-banner"' in boxed
+
+
+def test_a_scopes_open_customer_found_count_is_its_own_projects_only(monkeypatch, restore_default_scope):
+    sent = []
+
+    class FakeJira:
+        def search(self, jql, fields, **kw):
+            sent.append(jql)
+            return []
+
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    bd.collect_cfb(FakeJira())
+    open_q = [q for q in sent if "status not in" in q]
+    assert len(open_q) == 1 and open_q[0].startswith("project in (CXREC, CXQM, CXFI) AND issuetype = Bug")      # never the other projects' open bugs in a scope's page
+    sent.clear()
+    bd = _load_with_scope(monkeypatch, None)
+    bd.collect_cfb(FakeJira())
+    assert [q for q in sent if "status not in" in q][0].startswith("issuetype = Bug")             # the default page keeps its all-projects count
