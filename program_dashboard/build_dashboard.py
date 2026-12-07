@@ -52,7 +52,7 @@ _spec.loader.exec_module(RPM)
 
 PROJECTS = ["PMN", "CXCO", "CXSUP", "CXWFM", "CXINT", "INT", "WFM"]         # the CXone projects: one release train (26.4, 27.1 ...) with dated Jira versions. WFM is also a product of its own (PRODUCTS): it is listed here for the epics it plans in the CXone releases, and keeps its own bug rules (BUG_EXCLUDE_JQL, CFB_LINK_JQL)
 PRODUCTS = ["WFM", "EEM", "ESP", "EMOB", "PMSTND"]                                             # not CXone: one project each, its own fix versions (9.0, 9.4, ESP27.1), resolved by product_releases.py
-# A separate dashboard for one project set (a scope): DP_SCOPE=<name> reads scopes/<name>.json {title, projects, products}. Unset = the Delivery Pulse above, unchanged.
+# A separate dashboard for one project set (a scope): DP_SCOPE=<name> reads scopes/<name>.json {title, projects, products, areas_project (optional: the project whose selection shows the Area filter)}. Unset = the Delivery Pulse above, unchanged.
 # The scope's page is its own build (build/<name>/), its own title and its own artifact; the template and every rule stay the same, so an improvement reaches both.
 if os.environ.get("DP_SCOPE") is not None and not os.environ["DP_SCOPE"].strip():          # set but blank (an unresolved variable in a job): never the full default page under a scope's name
     raise SystemExit("DP_SCOPE is set but empty: unset it for the Delivery Pulse build, or name a scope (program_dashboard/scopes/<name>.json)")
@@ -63,6 +63,8 @@ if SCOPE:
         raise SystemExit(f"DP_SCOPE={SCOPE!r}: there is no program_dashboard/scopes/{SCOPE}.json (names are lower-case letters, digits, - and _)")
     SCOPE_CFG = json.loads((HERE / "scopes" / f"{SCOPE}.json").read_text(encoding="utf-8"))
     PROJECTS, PRODUCTS = list(SCOPE_CFG["projects"]), list(SCOPE_CFG.get("products", []))
+    if SCOPE_CFG.get("areas_project") and SCOPE_CFG["areas_project"] not in PROJECTS:
+        raise SystemExit(f"scope {SCOPE}: areas_project {SCOPE_CFG['areas_project']!r} is not one of its projects")
 TITLE = SCOPE_CFG.get("title", "Delivery Pulse")                                  # the page title and heading
 BUILD_DIR = HERE / "build" / SCOPE if SCOPE else HERE / "build"                   # git-ignored, one folder per scope
 FIXES_LINK_PRODUCTS = ["WFM", "EEM", "ESP", "EMOB"]                                  # the products whose Fixes-linked bugs are customer-found; PMSTND (added 2026-11-12) keeps the standard rule
@@ -1308,6 +1310,26 @@ def save_data(data: dict) -> None:
     os.replace(tmp, DATA_PATH)
 
 
+def load_areas() -> list:
+    """The Area filter's list: [{"name": ..., "teams": [...]}], read from the JSON file named by DP_AREAS_FILE (a manager's name and the teams that manager owns).
+    It is a file kept outside this public repository (the names are people), so the build reads it at render time and the page embeds it; nothing here names anyone.
+    Unset: no Area filter. Set but unusable, or the scope has no `areas_project`: the build stops (a page shipped without its filter, or with a half-read one, would pass unnoticed)."""
+    path = os.environ.get("DP_AREAS_FILE", "").strip()
+    if not path:
+        return []
+    if not SCOPE_CFG.get("areas_project"):
+        raise SystemExit("DP_AREAS_FILE is set but this scope has no `areas_project`: the Area filter belongs to a scope that names the project that shows it")
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"DP_AREAS_FILE cannot be read as JSON ({type(exc).__name__})")
+    ok = isinstance(raw, list) and raw and all(isinstance(a, dict) and isinstance(a.get("name"), str) and a["name"].strip() and isinstance(a.get("teams"), list) and a["teams"]
+                                               and all(isinstance(t, str) and t.strip() for t in a["teams"]) for a in raw)
+    if not ok or len({a["name"].strip() for a in raw}) != len(raw):
+        raise SystemExit('DP_AREAS_FILE must be a non-empty list of {"name": text, "teams": [text, ...]} with a different name each')
+    return [{"name": a["name"].strip(), "teams": [t.strip() for t in dict.fromkeys(a["teams"])]} for a in raw]
+
+
 def retitle(fragment: str, title: str) -> str:
     """A scope's own name in the tab title and the heading (the template names no project); the default title leaves the page as it is."""
     if title == "Delivery Pulse":
@@ -1345,6 +1367,10 @@ def render(data: dict) -> None:
     """The template is a body-only fragment (title, meta, style, markup, script), which is exactly what the
     Artifact tool wants. The standalone file wraps the same fragment in a document and hoists title and meta."""
     drop_people(data)
+    data.pop("areas", None); data.pop("areasProject", None)
+    areas = load_areas()
+    if areas:
+        data["areas"], data["areasProject"] = areas, SCOPE_CFG["areas_project"]
     labels = {e.get("ts") for e in data["epics"]} | {x.get("ts") for x in (data.get("ext") or {}).values()}
     data["sprints"] = sprint_calendar(labels) or data.get("sprints", [])
     if not data.get("cloudId"):

@@ -655,6 +655,7 @@ footer.f b { color:var(--ink); }
       <div class="fg hideable" id="g-projects"><span class="lbl" id="lbl-projects">Projects</span>
         <div class="chips seg" id="f-projects" role="group" aria-labelledby="lbl-projects"></div>
         <button type="button" class="btn multi" id="f-multi" aria-pressed="false" aria-describedby="f-multi-desc" data-tip="Select several projects: click chips to add or remove them. Shift-click does the same." data-link="0">Multi-Select</button><span class="multihint" id="f-multihint" hidden>Click projects to add or remove</span><span class="sr" id="f-multi-desc">Select several projects: click chips to add or remove them. Shift-click does the same.</span></div>
+      <div class="fg hideable" id="g-area" hidden><label for="f-area" id="lbl-area">Area</label><select id="f-area"></select></div>
       <div class="fg teamsel hideable" id="teamsel"><span class="lbl" id="lbl-teams">Teams</span>
         <button class="btn" id="f-teams-btn" type="button" aria-expanded="false" aria-controls="f-teams-panel" aria-labelledby="lbl-teams f-teams-btn">All Teams</button>
         <div class="teampanel" id="f-teams-panel" role="group" aria-label="Teams" tabindex="-1">
@@ -1054,6 +1055,22 @@ const nn = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : man
 const KNOWN_TEAMS = new Set([NO_TEAM]);
 DATA.epics.forEach(e => (e.tm || []).forEach(t => KNOWN_TEAMS.add(t)));
 DATA.bugs.forEach(b => { if (b.tm) KNOWN_TEAMS.add(b.tm); });
+// ---------------------------------------------------------------- Area: a manager's area is the teams that manager owns. DATA.areas ([{name, teams}], a private file read at build time) and DATA.areasProject
+// (the project whose selection shows the filter) are absent in a build that has none: the control then never appears. Choosing an area selects its teams in the Teams filter; the area shown is always derived
+// from the teams selected (the same set of teams = that area), so there is no second state to keep in step, the link already carries it (t=), and Reset Filters clears it.
+const teamKey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");          // "PandA-Auto" finds "PandA- Auto", "CTI_Sunshine" finds "CTI Sunshine"
+const AREAS = (() => {
+  if (!Array.isArray(DATA.areas) || !DATA.areas.length) return [];
+  const seen = new Map();                                                       // the teams of the areas project, by spelling-insensitive key (the names Jira has, not the ones a list was typed with)
+  DATA.epics.filter(e => !DATA.areasProject || e.p === DATA.areasProject).forEach(e => (e.tm || []).forEach(t => { const k = teamKey(t); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(t); }));
+  return DATA.areas.map(a => {
+    const found = [], missing = [];
+    a.teams.forEach(t => { const hit = seen.get(teamKey(t)); hit ? hit.forEach(x => { if (!found.includes(x)) found.push(x); }) : missing.push(t); });
+    return {name: a.name, teams: a.teams, found, missing};
+  });
+})();
+const sameTeams = (set, list) => set.size === list.length && list.every(t => set.has(t));
+const areaNow = () => state.teams.size ? AREAS.find(a => a.found.length && sameTeams(state.teams, a.found)) || null : null;
 
 // ---------------------------------------------------------------- state (kept in the URL when opened as a file, in browser storage in the viewer)
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
@@ -4444,6 +4461,11 @@ function buildFilters() {
     const n = dcState(); announce(n.all ? "Showing every delivery cycle in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles" : `Showing ${dcWord(n)} in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles`);
   };
   document.getElementById("f-ax").onchange = e => { state.ax = e.target.value; update({hold: holdSel(e.target)}); };
+  document.getElementById("f-area").onchange = e => {              // an area selects its teams (none: all teams); a spelling the list has and Jira has not is left out and said so in the hover
+    const a = AREAS.find(x => x.name === e.target.value);
+    state.teams = new Set(a ? a.found : []); update({hold: holdSel(e.target)});
+    announce(a ? `Area ${a.name}: ${nn(a.found.length, "team", "teams")} selected` : "All teams");
+  };
   const bp = document.getElementById("f-bpri");
   bp.innerHTML = PRI_ALL.map(k => `<label class="chip"><input type="checkbox" value="${k}"> ${k}</label>`).join("");
   bp.onchange = e => { e.target.checked ? state.bugPri.add(e.target.value) : state.bugPri.delete(e.target.value); update({hold: holdSel(e.target)}); };
@@ -4577,6 +4599,17 @@ function syncControls() {
     st.textContent = dcStatus(d); st.hidden = !st.textContent;
     note.textContent = !d.win ? "" : !d.has2 ? "No Cycle 2: the release ends by W6" : ""; note.hidden = !note.textContent; }      // the bar stays as tall as it was whichever cycle is selected: only the missing-Cycle-2 case adds a line
   syncProductUi();
+  { const g = document.getElementById("g-area"), fa = document.getElementById("f-area");           // the Area filter: only in a build that has areas, only while the areas project is one of those selected (not in a product view)
+    const show = AREAS.length > 0 && PRODUCT === "cxone" && state.projects.has(DATA.areasProject) && state.projects.size < projectsAll.length;
+    g.hidden = !show;
+    if (AREAS.length) {
+      const cur = areaNow(), custom = state.teams.size > 0 && !cur;
+      fa.innerHTML = `<option value="">All Areas</option>` + AREAS.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("") + (custom ? `<option value="" disabled>Custom teams</option>` : "");
+      fa.selectedIndex = cur ? AREAS.indexOf(cur) + 1 : custom ? AREAS.length + 1 : 0;
+      g.classList.toggle("changed", !!cur || custom);
+      fa.title = cur ? `${cur.name}: ${cur.found.join(", ")}${cur.missing.length ? `. Not found in ${DATA.areasProject}, so not selected: ${cur.missing.join(", ")}` : ""}` : "";
+    }
+  }
   const n = state.teams.size;
   { const tb = document.getElementById("f-teams-btn"); tb.textContent = n === 0 ? "All Teams" : n === 1 ? [...state.teams][0] : `${n} Teams`; tb.title = n === 1 ? tb.textContent : ""; }
   renderTeamList();

@@ -1,5 +1,6 @@
 {
   "title": "Recording Delivery Pulse",
   "projects": ["CXREC", "CXQM", "CXFI"],
-  "products": ["MS", "VAAS", "VOC", "ENG"]
+  "products": ["MS", "VAAS", "VOC", "ENG"],
+  "areas_project": "CXREC"
 }

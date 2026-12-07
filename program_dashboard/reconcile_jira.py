@@ -127,6 +127,17 @@ def products(j, data: dict, max_age_hours: float, tolerance: int) -> list:
     return fails
 
 
+def areas_report(data: dict, areas: list) -> None:
+    """Information only, never a FAIL: for each manager area the teams the page selects and those the list names that the areas project has no epic for (a renamed or retired team). Teams are matched
+    the way the page matches them (case, spaces, hyphens and underscores ignored). Prints counts and team names, never a manager's name (the area is numbered)."""
+    key = lambda s: "".join(c for c in str(s).lower() if c.isalnum())
+    known = {key(t) for e in data["epics"] if e["p"] == BD.SCOPE_CFG.get("areas_project") for t in (e.get("tm") or [])}
+    print(f"areas ({len(areas)}): teams the list names that {BD.SCOPE_CFG.get('areas_project')} has no epic for are not selected (information, not a failure)")
+    for n, a in enumerate(areas, 1):
+        missing = [t for t in a["teams"] if key(t) not in known]
+        print(f"  area {n}: {len(a['teams']) - len(missing)} of {len(a['teams'])} teams found" + (f"; not found: {', '.join(missing)}" if missing else ""))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default=str(BD.DATA_PATH))
@@ -151,6 +162,10 @@ def main(argv=None) -> int:
     fails += compare(epic_rows(j, data, BD.PROJECTS, BD.RELEASES), a.tolerance)
     print(f"bugs (issue type Bug, in the build's window since {BD.BUG_SINCE})")
     fails += compare(bug_rows(j, data, BD.PROJECTS, BD.NO_BUG_PROJECTS), a.tolerance)
+
+    areas = BD.load_areas()
+    if areas:
+        areas_report(data, areas)
 
     if BD.PRODUCTS:
         print(f"products: {', '.join(BD.PRODUCTS)}")
