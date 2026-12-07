@@ -148,6 +148,39 @@ def _(t: T):
     t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
 
 
+@SUITE.test("leaving_the_project_with_areas_puts_the_area_back_to_all_areas_and_clears_its_teams")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    other = data["projects"][1]
+    btn = lambda: ch.js("document.getElementById('f-teams-btn').textContent")
+    ch = open_page(data, "area_leave")
+    click_project(ch, project)
+    pick_area(ch, "Area Owner One")
+    t.check(selected_teams(ch) == want["Area Owner One"], "the area did not select its teams")
+    click_project(ch, other)                                                                   # a project that has no areas
+    t.check(not shown(ch) and selected_teams(ch) == [] and btn() == "All Teams", f"after moving to {other}: teams {selected_teams(ch)}, button {btn()!r}, control shown {shown(ch)}")
+    click_project(ch, project)
+    t.check(shown(ch) and chosen(ch) == "All Areas" and selected_teams(ch) == [], f"back in {project}: {chosen(ch)!r} / {selected_teams(ch)}")
+    pick_area(ch, "Area Owner Two")
+    ch.js("(() => { const a = [...document.querySelectorAll('#f-projects button.chip')].find(b => b.textContent.trim().startsWith('All')); a && a.click(); })()")
+    time.sleep(0.3)
+    t.check(not shown(ch) and selected_teams(ch) == [], f"after All Projects: teams {selected_teams(ch)}, control shown {shown(ch)}")
+    # teams the reader picked by hand (no area) are theirs: leaving the project keeps them
+    click_project(ch, project)
+    ch.js(f"(() => {{ state.teams = new Set([{teams_of(data, project)[0]!r}]); update(); }})()")
+    custom = selected_teams(ch)
+    click_project(ch, other)
+    t.check(selected_teams(ch) == custom and len(custom) == 1, f"a hand-picked team was cleared on leaving: {custom} -> {selected_teams(ch)}")
+    # Multi-Select keeps the areas project selected: the area stays
+    click_project(ch, project)
+    pick_area(ch, "Area Owner One")
+    ch.js("document.getElementById('f-multi').click()")
+    time.sleep(0.2)
+    click_project(ch, other)
+    t.check(shown(ch) and selected_teams(ch) == want["Area Owner One"] and chosen(ch) == "Area Owner One", f"adding a project cleared the area: {selected_teams(ch)} {chosen(ch)!r}")
+    t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
+
+
 @SUITE.test("area_follows_the_teams_custom_and_all_areas_and_reset")
 def _(t: T):
     data, project, want, _ = with_areas(MS.make(MS.il_today()))

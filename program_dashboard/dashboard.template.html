@@ -1085,6 +1085,7 @@ function areasNow() {                                                          /
 const hasAreas = () => Array.isArray(DATA.areas) && DATA.areas.length > 0;
 const sameTeams = (set, list) => set.size === list.length && list.every(t => set.has(t));
 var deepReady = false;                                                         // set once the deep-link code below has run (a var: syncControls reads it during the first draw, before that code)
+let areaWasShown = false;                                                      // whether the Area control was on screen at the last sync
 let areaPick = "";                                                              // the area the reader chose last: two areas can resolve to the same teams, and the chosen one keeps its name while its teams are still the selection
 const areaNow = () => {
   if (!state.teams.size) return null;
@@ -4640,6 +4641,8 @@ function syncControls() {
   { const g = document.getElementById("g-area"), fa = document.getElementById("f-area");           // the Area filter: only in a build that has areas, only while the areas project is one of those selected (not in a product view)
     const show = hasAreas() && PRODUCT === "cxone" && state.projects.has(DATA.areasProject) && state.projects.size < projectsAll.length;
     g.hidden = !show;
+    if (areaWasShown && !show && areaNow()) { state.teams = new Set(); areaPick = ""; }      // the reader leaves the project that has areas (another project, or All Projects): an area they had chosen goes back to All Areas, so its teams stop filtering the others
+    areaWasShown = show;
     if (hasAreas()) {
       const all = areasNow(), cur = areaNow(), custom = state.teams.size > 0 && !cur;
       fa.innerHTML = `<option value="">All Areas</option>` + all.map(a => a.found.length ? `<option value="${esc(a.name)}">${esc(a.name)}</option>` : `<option value="${esc(a.name)}" disabled>${esc(a.name)} (no matching teams)</option>`).join("") + (custom ? `<option value="" disabled>Custom teams</option>` : "");
