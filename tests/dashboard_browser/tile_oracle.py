@@ -375,7 +375,8 @@ CHART_JS = r"""(() => {
       bars: g.querySelectorAll('rect:not(.hit)').length, texts: [...g.querySelectorAll('text')].map(txt)})) : [];
     const ns = svg ? [...svg.querySelectorAll('text')].map(txt).filter(t => /^n=\d+$/.test(t)) : [];      // the n= label is plain text or, on the AI chart, a link to the epics it counts
     const rows = [...document.querySelectorAll('#' + did + ' tbody tr')].map(tr => [...tr.children].map(c => { const a = c.querySelector('a'); return {text: txt(c), href: a ? a.getAttribute('href') : null}; }));
-    return {groups, ns, rows, head: txt(document.getElementById(hid)), empty: txt(host.querySelector('.empty')), hasSvg: !!svg, cap: txt(document.getElementById(hid.replace('head', 'cap')))};
+    const smalls = svg ? [...svg.querySelectorAll('text')].map(txt).filter(t => t === 'n<5').length : 0;
+    return {groups, ns, smalls, rows, head: txt(document.getElementById(hid)), empty: txt(host.querySelector('.empty')), hasSvg: !!svg, cap: txt(document.getElementById(hid.replace('head', 'cap')))};
   };
   return {asOf: iso(asOfDay()), gran: state.gran, projects: [...state.projects], teams: [...state.teams], eff: chart('eff-chart', 'eff-data', 'eff-head'), ai: chart('ai-chart', 'ai-data', 'ai-head')};
 })()"""
@@ -494,18 +495,23 @@ def check_charts(res: dict, data: dict, tag: str, universe: list) -> list[str]:
             g, d, a = ai["groups"][i], len(c["kept"]), len(c["ai"])
             ptip = f"{label.rstrip('*')} (running)" if running else label       # the hover names the running period in words
             if d >= MIN_N:
-                if g["bars"] != 1 or f"{pct(a, d)}%" not in g["texts"]:
-                    p.append(f"{tag} AI Adoption {label}: {d} epics should show a bar labelled {pct(a, d)}%, the mark has {g['bars']} bars and texts {g['texts']}")
+                if g["bars"] != 1 or g["texts"] != [f"{pct(a, d)}%", str(a)]:
+                    p.append(f"{tag} AI Adoption {label}: {d} epics should show the share {pct(a, d)}% and a column labelled {a}, the mark has {g['bars']} columns and texts {g['texts']}")
                 if not (g["tip"] or "").startswith(f"{ptip}: {pct(a, d)}% marked as AI ({a} of {d})"):
                     p.append(f"{tag} AI Adoption {label}: the hover text is {g['tip']!r}")
             else:
-                if g["bars"] != 0 or g["texts"] != ["n<5"]:
-                    p.append(f"{tag} AI Adoption {label}: {d} epics (under {MIN_N}) should show 'n<5' and no bar, the mark has {g['bars']} bars and texts {g['texts']}")
+                if g["bars"] != 1 or g["texts"] != [str(a)]:      # no share under 5 epics, but the column still counts the AI epics (two panels, like the pull request card); "n<5" is written under the column
+                    p.append(f"{tag} AI Adoption {label}: {d} epics (under {MIN_N}) should show no share and a column labelled {a}, the mark has {g['bars']} columns and texts {g['texts']}")
                 if not (g["tip"] or "").startswith(f"{ptip}\nFewer than {MIN_N} epics resolved, so no share is shown"):
                     p.append(f"{tag} AI Adoption {label}: the hover text of an under-5 period is {g['tip']!r}")
             row = ai["rows"][i]
             if [row[0]["text"], row[1]["text"], row[2]["text"]] != [per[i][0], str(d), f"{pct(a, d)}%" if d >= MIN_N else "–"]:
                 p.append(f"{tag} AI Adoption {label}: the Show-data row is {[x['text'] for x in row][:3]}")
+        smalls = sum(1 for c in rc if len(c["ai"]) < MIN_N)
+        if ai["smalls"] != smalls:
+            p.append(f"{tag} AI Adoption: {ai['smalls']} 'n<5' labels under the columns, {smalls} periods have fewer than {MIN_N} AI epics")
+        if ai["ns"]:
+            p.append(f"{tag} AI Adoption: the n= labels are gone, the chart still has {ai['ns'][:3]}")
         label, c = per[-1][0].rstrip("*"), rc[-1]
         d, a = len(c["kept"]), len(c["ai"])
         if d < MIN_N and ai["head"] != f"– {label} · fewer than {MIN_N} epics so far":
@@ -595,7 +601,7 @@ def _(t: T):
     bar, tile = res["eff"]["groups"][2]["texts"], tres["tiles"]["EDCT Days"]["v"]
     t.check(tile in bar and tile != "–", f"Team Victor: the EDCT Days tile ({tile}) and the chart bar of the same epics ({bar}) agree")
     w = facts["Team Whiskey"][0]
-    t.check(w["eff"]["empty"] == EFF_EMPTY and w["ai"]["groups"][1]["texts"] == ["n<5"] and w["ai"]["groups"][2]["texts"] == ["60%"],
+    t.check(w["eff"]["empty"] == EFF_EMPTY and w["ai"]["groups"][1]["texts"] == ["4"] and w["ai"]["groups"][2]["texts"] == ["60%", "3"],
             f"4 epics in 2026-09 and 3 in 2026-10: the EDCT chart has nothing to plot ({w['eff']['empty']!r}) and the AI share says n<5 ({w['ai']['groups'][1]['texts']}); 5 epics in 2026-10 give a share ({w['ai']['groups'][2]['texts']})")
     v = facts["Team Victor"]
     vg = v[0]["eff"]["groups"]

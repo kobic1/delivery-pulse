@@ -190,6 +190,69 @@ def reduce_nodes(nodes: list, keys, org: str = ORG) -> tuple[list, dict]:
     return out, cnt
 
 
+def closed_in_pipe(created_at: str, events: list, closed_ts: str, was_draft: bool) -> bool:
+    """Was a pull request that was closed or merged at `closed_ts` part of the week's pipe: ready for review (not a draft when it closed) and active in the ACTIVE_DAYS days before it closed?
+    `events` is [(timestamp, is_close)] of its timeline (any order; the end of the list is enough). The close itself is not activity, so a clean-up that closes a pull request nobody
+    touched for weeks does not count as one that was in the pipe."""
+    if was_draft:
+        return False
+    before = [t for t, is_close in events if not is_close and t <= closed_ts] + [created_at]
+    last = day_il(max(before))
+    return (dt.date.fromisoformat(day_il(closed_ts)) - dt.date.fromisoformat(last)).days <= ACTIVE_DAYS
+
+
+CLOSED_FIELDS = """number title createdAt closedAt isDraft headRefName bodyText
+  author { __typename login }
+  repository { name }
+  labels(first: 10) { nodes { name } }
+  timelineItems(last: 12, itemTypes: [CLOSED_EVENT, MERGED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, ISSUE_COMMENT, PULL_REQUEST_REVIEW, PULL_REQUEST_COMMIT, LABELED_EVENT, REVIEW_REQUESTED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) {
+    nodes { __typename ... on ClosedEvent { createdAt } ... on MergedEvent { createdAt } ... on ReadyForReviewEvent { createdAt } ... on ConvertToDraftEvent { createdAt } ... on IssueComment { createdAt }
+      ... on PullRequestReview { createdAt } ... on PullRequestCommit { commit { committedDate } } ... on LabeledEvent { createdAt } ... on ReviewRequestedEvent { createdAt } ... on HeadRefForcePushedEvent { createdAt } } }"""
+CLOSED_QUERY = QUERY.replace(FIELDS, CLOSED_FIELDS)
+
+
+def reduce_closed(nodes: list, keys) -> list:
+    """The week's closed pull requests that were in the pipe, as {"pj", "ik"} (the releases and teams are added by attach_releases). Same exclusions as reduce_nodes; nothing that identifies a pull request is kept."""
+    rx, out = key_regex(keys), []
+    canon = {k.upper(): k for k in keys}
+    for n in nodes:
+        if not n or not n.get("closedAt") or is_bot(n) or SKIP_LABELS & {(x.get("name") or "").lower() for x in (n.get("labels") or {}).get("nodes") or []}:
+            continue
+        text = " ".join(filter(None, [n.get("title"), n.get("headRefName"), (n.get("bodyText") or "")[:3000]]))
+        found = list(rx.finditer(text))
+        pj = sorted({canon[m.group(1).upper()] for m in found})
+        if not pj:
+            continue
+        evs = []
+        for e in (n.get("timelineItems") or {}).get("nodes") or []:
+            ts = (e or {}).get("createdAt") or (((e or {}).get("commit") or {}).get("committedDate"))
+            if ts:
+                evs.append((ts, e["__typename"] in ("ClosedEvent", "MergedEvent")))
+        if closed_in_pipe(n["createdAt"], evs, n["closedAt"], bool(n.get("isDraft"))):
+            out.append({"pj": pj, "ik": sorted({m.group(0).upper() for m in found})})
+    return out
+
+
+def fetch_closed_week(tok: str, keys, since_day: dt.date, org: str = ORG, post=None, sleep=time.sleep) -> list:
+    """The pull requests that mention one of the keys and were closed or merged from this day (Israel time; one day earlier in the search, which counts in UTC, and trimmed after) on, one search per key.
+    The caller passes the first day of the last 7 days, so a build early in the week sees a whole week of closed pull requests, like the Monday-to-Sunday weeks of the history."""
+    global QUERY
+    seen, saved = {}, QUERY
+    QUERY = CLOSED_QUERY
+    try:
+        for k in keys:
+            q = f"org:{org} is:pr is:closed closed:>={(since_day - dt.timedelta(days=1)).isoformat()} {k} in:title,body sort:created-asc"
+            nodes, found = search_all(tok, q, sleep, post)
+            if len(nodes) != found or found >= SEARCH_CAP:
+                raise PrFeedError(f"GitHub reports {found} closed pull requests for one search, {len(nodes)} were received")
+            for n in nodes:
+                if n.get("closedAt") and day_il(n["closedAt"]) >= since_day.isoformat():
+                    seen[(n["repository"]["name"], n["number"])] = n
+    finally:
+        QUERY = saved
+    return list(seen.values())
+
+
 def search_all(tok: str, query: str, sleep=time.sleep, post=None) -> tuple[list, int]:
     """Every pull request of one search, by cursor. Returns (nodes, issueCount GitHub reports). A window over the 1,000 cap is the caller's to split."""
     nodes, after, found = [], None, 0
@@ -301,8 +364,13 @@ def attach_releases(res: dict, search, known: dict | None = None, pod_of=None) -
     requests of the selected release. `unknownKeys` counts the keys Jira did not know; a pull request left with no release is never listed (it belongs to no release)."""
     recs = res.get("list") or []
     fresh = [x for x in recs if "ik" in x]        # a record kept from an earlier read (delta mode) has its releases already
+    gone = [x for x in res.get("closedWeek") or [] if "ik" in x]
     teams, pods = {}, {}
-    rel, unknown = release_lookup(search, sorted({k for x in fresh for k in x["ik"]}), known, teams, pods, pod_of)
+    rel, unknown = release_lookup(search, sorted({k for x in fresh + gone for k in x["ik"]}), known, teams, pods, pod_of)
+    for x in gone:                                    # the week's closed pull requests keep only the group the page filters by: projects, releases, teams
+        x["rl"] = sorted(set().union(*[rel.get(k, set()) for k in x["ik"]]))
+        x["tm"] = sorted(set().union(*[teams.get(k, set()) for k in x["ik"]]))
+        x.pop("ik", None)
     for x in fresh:
         x["rl"] = sorted(set().union(*[rel.get(k, set()) for k in x["ik"]]))
         x["tm"] = sorted(set().union(*[teams.get(k, set()) for k in x["ik"]]))        # the teams of the issues it names, [] when none carries one
@@ -347,6 +415,16 @@ def merge(old: list, fresh: list, touched: set, now: dt.datetime) -> list:
     return [r for r in old if (r["r"], r["n"]) not in touched and (r.get("up") or "") >= horizon] + fresh
 
 
+def closed_week_section(tok: str, keys, now: dt.datetime, post=None, sleep=time.sleep) -> dict:
+    """{"closedWeek": [...]} (the pull requests closed or merged in the last 7 days that were in the pipe) or, when GitHub cannot be read for it, {"closedWeekUnavailable": True}: the list of open pull requests does not depend on it, only the weekly trend loses the week."""
+    today = now.astimezone(IL).date()
+    try:
+        return {"closedWeek": reduce_closed(fetch_closed_week(tok, keys, today - dt.timedelta(days=6), post=post, sleep=sleep), keys)}
+    except PrFeedError as exc:
+        print(f"warning: this week's closed pull requests not read: {exc}", flush=True)
+        return {"closedWeekUnavailable": True}
+
+
 def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous: dict | None = None, now: dt.datetime | None = None) -> dict:
     """The payload section DATA.prs: the records, how many were found and dropped (so the page can show what it did not check), and when. On any failure the section
     carries `unavailable` instead of a list: the page then says the pull requests were not checked, never that nothing is waiting.
@@ -367,10 +445,12 @@ def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous:
             merged = merge(base["list"], recs, touched, now)
             drop = {k: base.get(k, 0) for k in ("drafts", "bots", "labelled", "noKey")}
             print(f"pull requests (delta since {since}): {len(opened)} open and {len(closed)} closed or merged changed; list {len(base['list'])} -> {len(merged)}", flush=True)
-            return {"org": ORG, "at": at, "fullAt": base["fullAt"], "mode": "delta", "activeDays": ACTIVE_DAYS, "found": len(merged) + sum(drop.values()), "kept": len(merged), **drop, "list": merged}
+            extra = closed_week_section(tok, keys, now, post, sleep)
+            return {"org": ORG, "at": at, "fullAt": base["fullAt"], "mode": "delta", "activeDays": ACTIVE_DAYS, "found": len(merged) + sum(drop.values()), "kept": len(merged), **drop, **extra, "list": merged}
         nodes, found = fetch_nodes(tok, keys, post=post, sleep=sleep)
         recs, cnt = reduce_nodes(nodes, keys)
-        return {"org": ORG, "at": at, "fullAt": at, "mode": "full", "activeDays": ACTIVE_DAYS, "found": len(nodes), "kept": len(recs), **cnt, "list": recs}
+        extra = closed_week_section(tok, keys, now, post, sleep)
+        return {"org": ORG, "at": at, "fullAt": at, "mode": "full", "activeDays": ACTIVE_DAYS, "found": len(nodes), "kept": len(recs), **cnt, **extra, "list": recs}
     except PrFeedError as exc:
         print(f"warning: pull requests not read: {exc}", flush=True)        # the owner's build log only: the page gets the generic line
         return {"org": ORG, "at": at, "unavailable": PUBLIC_REASON}

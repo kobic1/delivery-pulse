@@ -439,9 +439,9 @@ def _(t: T):
     t.check([x for x in r["strip"] if x != "AI Adoption"] == ["Needs Attention", "Quality"], f"the PMSTND strip is {r['strip']}")
     t.check(r["hidden"] == [True, True, True], f"Delivery, Efficiency, Dependencies hidden: {r['hidden']}")
     t.check(not {"h-burnup", "h-eff", "h-deps"} & set(r["skips"]), f"a skip link still points at a removed section: {r['skips']}")
-    t.check("Both charts" not in r["hint"] and not r["errors"], f"hint {r['hint']!r}, errors {r['errors']}")
+    t.check("charts below" in r["hint"] and not r["errors"], f"hint {r['hint']!r}, errors {r['errors']}")          # AI Adoption and the pull request trend stay: one hint for every view
     o = pmstnd_read("PRD2")
-    t.check(strip(ctx.chrome) in PRODUCT_STRIPS and o["hidden"] == [False, False, False] and "Both charts" in o["hint"], f"another product lost sections: {o['strip']} {o['hidden']}")
+    t.check(strip(ctx.chrome) in PRODUCT_STRIPS and o["hidden"] == [False, False, False] and "charts below" in o["hint"], f"another product lost sections: {o['strip']} {o['hidden']}")
 
 
 @SUITE.test("selftest_the_PMSTND_sections_check_fails_when_the_sections_are_not_taken_out")

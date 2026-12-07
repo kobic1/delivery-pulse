@@ -77,6 +77,7 @@ header.top h1 { margin:0; font-size:var(--t-sub); font-weight:600; }
 .state, .st-h .state { font-size:var(--t-xs); font-weight:600; padding:2px 9px; border-radius:99px; background:var(--blue-tint); color:var(--blue-ink); border:1px solid #B7D7FE; align-self:center; }
 .headline { font-size:var(--t-fig); font-weight:600; line-height:1.2; margin:2px 0 8px; font-variant-numeric:tabular-nums; }
 .headline small { font-size:var(--t-cap); font-weight:400; color:var(--muted); }
+.headline.one { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .note-line { margin:2px 0 10px; font-size:var(--t-cap); color:var(--muted); }
 .seclabel .state { margin-left:8px; font-weight:600; }
 .seclabel { font-size:var(--t-xs); font-weight:600; margin-bottom:2px; color:var(--acc-ink,var(--ink)); }
@@ -86,6 +87,9 @@ header.top h1 { margin:0; font-size:var(--t-sub); font-weight:600; }
 .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; align-items:start; margin-bottom:40px; }
 .pair > section.sec { margin-bottom:0; }
 @media (max-width:1000px) { .pair { grid-template-columns:minmax(0,1fr); gap:40px; } }
+.pair.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media (max-width:1179px) { .pair.three { grid-template-columns:repeat(2,minmax(0,1fr)); } .pair.three > section.sec.pr { grid-column:1 / -1; } }
+@media (max-width:1000px) { .pair.three { grid-template-columns:minmax(0,1fr); gap:40px; } }
 .periodbar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:0 0 14px; }
 .periodbar .lbl { font-size:var(--t-xs); font-weight:600; color:var(--muted); }
 .periodbar .hintline { font-size:var(--t-cap); color:var(--muted); }
@@ -265,6 +269,7 @@ section.sec { --acc:var(--line); --acc-ink:var(--ink); border-left:3px solid var
 section.sec.d { --acc:var(--blue); --acc-ink:var(--blue-ink); }
 section.sec.e { --acc:var(--teal); --acc-ink:var(--teal-ink); }
 section.sec.a { --acc:var(--indigo); --acc-ink:var(--indigo); }
+section.sec.pr { --acc:var(--ctl); --acc-ink:var(--ink); }
 section.sec.q { --acc:var(--emerald); --acc-ink:var(--green-ink); }
 section.sec.x { --acc:var(--coral); --acc-ink:var(--coral-ink); }
 section.sec.n { --acc:var(--ink); --acc-ink:var(--ink); }
@@ -705,9 +710,9 @@ footer.f b { color:var(--ink); }
       <label class="chip"><input type="radio" name="f-gran" value="month"> Month</label>
       <label class="chip"><input type="radio" name="f-gran" value="quarter"> Quarter</label>
     </div>
-    <span class="hintline" id="gran-hint">Both charts below; the tiles use the last 30 days.</span>
+    <span class="hintline" id="gran-hint">Applies to the charts below. For pull requests, past periods use the last weekly snapshot; the tiles use the last 30 days.</span>
   </div>
-  <div class="pair">
+  <div class="pair three">
     <section class="sec e" aria-labelledby="h-eff">
       <div class="seclabel">Efficiency</div>
       <h2 id="h-eff" tabindex="-1">Epic Dev Cycle Time (EDCT)</h2>
@@ -725,10 +730,22 @@ footer.f b { color:var(--ink); }
       <h2 id="h-ai" tabindex="-1">Epics by AI, Share of Resolved Epics</h2>
       <div class="sub" id="ai-sub"></div>
     <div class="headline" id="ai-head"></div>
-      <a class="skip" href="#h-bugs" data-skip="h-bugs">Skip to Quality</a>
+      <a class="skip" href="#h-pr" data-skip="h-pr">Skip to Pull Requests</a>
       <div class="chart narrow" id="ai-chart"></div>
       <div class="cap" id="ai-cap"></div>
       <div id="ai-data"></div>
+    </section>
+
+    <section class="sec pr" aria-labelledby="h-pr">
+      <div class="seclabel">Pull Requests</div>
+      <h2 id="h-pr" tabindex="-1">Pull Requests Waiting 7+ Days</h2>
+      <div class="sub" id="pr-sub"></div>
+      <div class="headline" id="pr-head"></div>
+      <a class="skip" href="#h-bugs" data-skip="h-bugs">Skip to Quality</a>
+      <div class="chart narrow" id="pr-chart"></div>
+      <div class="cap" id="pr-cap"></div>
+      <div class="cap" id="pr-note"></div>
+      <div id="pr-data"></div>
     </section>
   </div>
 
@@ -1389,7 +1406,7 @@ document.addEventListener("keydown", e => { if (e.key !== "Escape") return;
   const bt = document.getElementById("bu-tip"), bc = document.getElementById("bu-cross"); if (bt) bt.style.display = "none"; if (bc) bc.style.display = "none"; });
 // Jump rule for the eleven sections (Section Strip, skip links, Needs Attention links): a jump lands with the section's primary control row in view, just below the sticky stack.
 // A control that sits above the section (Group By above Efficiency and AI Adoption) is the landing point; a control inside the section is the landing point only when the section's own start would leave it below the fold (a phone).
-const LANDING = {"h-eff": "#g-gran", "h-ai": "#g-gran", "h-bugs": ".bugbar", "h-deps": "#g-dep", "h-capview": "#g-cl", "h-cx": "#g-cx", "h-nfr": "#nfr-tabs", "h-cycles": "#cy-banner"};
+const LANDING = {"h-eff": "#g-gran", "h-ai": "#g-gran", "h-pr": "#g-gran", "h-bugs": ".bugbar", "h-deps": "#g-dep", "h-capview": "#g-cl", "h-cx": "#g-cx", "h-nfr": "#nfr-tabs", "h-cycles": "#cy-banner"};
 function landingEls(id) {
   const h = document.getElementById(id); if (!h) return null;
   const sec = h.classList.contains("divider") ? h : (h.closest("section") || h), sel = LANDING[id], ctl = sel ? document.querySelector(sel) : null;
@@ -1685,6 +1702,8 @@ function monthChart(hostId, capId, dataId, rows, o) {       // o: value(r), labe
   if (rows.every(r => o.value(r) == null)) {
     host.innerHTML = `<div class="empty">${o.empty || `Not enough resolved epics yet. Each ${GRAN[state.gran].noun} needs at least ${MIN_N}.`}</div>`; document.getElementById(dataId).innerHTML = ""; return;
   }
+  if (o.pair) pairChart(host, rows, {share: o.value, count: o.count, small: r => o.value(r) == null, dash: () => "–", side: o.side, scS: o.sc, href: o.href, fill: o.fill, ink: o.ink, tip: o.tip, title: o.title});
+  else {
   // drawn at the pixel width it is shown at (text stays about 11px); a long series scrolls inside its own card
   const pl = 38, pr = 74, pt = 22, pb = 48, H2 = 240, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, bw = Math.min(46, slot * .5);
   const every = Math.max(1, Math.ceil(78 / slot));
@@ -1710,6 +1729,7 @@ function monthChart(hostId, capId, dataId, rows, o) {       // o: value(r), labe
   });
   host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
   const cs = host.querySelector(".chartscroll"); if (cs) cs.scrollLeft = cs.scrollWidth;   // a long series opens on its latest period
+  }
   dataTable(dataId, o.title, [GRAN[state.gran].head, "Epics", o.col, ...(o.extra ? o.extra.heads : [])], rows.map(r => [r.mo.label, o.nHref ? tlink(r.n, o.nHref(r), o.nTip(r)) : r.n, o.value(r) == null ? "–" : o.fmtv(o.value(r)), ...(o.extra ? o.extra.cells(r) : [])]));
 }
 const defs = html => `<details class="vd"><summary>How this is calculated</summary><div class="cap">${html}</div></details>`;
@@ -1756,17 +1776,17 @@ function renderEfficiency() {
 function renderAdoption() {
   const rows = periods().map(mo => { const m = monthStats(mo); return {mo, n: m.done, ai: m.ai, excl: m.excl, share: m.done >= MIN_N ? pct(m.ai, m.done) : null}; });
   const cur = rows[rows.length - 1], head = document.getElementById("ai-head"), cap = document.getElementById("ai-cap");
-  const span = {s: rows[0].mo.s, e: rows[rows.length - 1].mo.e}, exclAll = rows.reduce((a, r) => a + r.excl, 0), when = `${rows[0].mo.label.replace("*", "")} to ${cur.mo.label.replace("*", "")}`;
-  document.getElementById("ai-sub").innerHTML = `<b>${esc(AI_EXCL_TEXT)} epics are excluded from every AI figure</b> (${state.projects.size && exclAll ? tlink(exclAll, jiraMonth(span, "", "excluded"), `${nn(exclAll, "epic", "epics")} in ${AI_EXCL_OR} resolved ${when}\n${AI_EXCL_WHY}`) : "0"} ${epicWord(exclAll)} resolved ${esc(when)}).`;
-  monthChart("ai-chart", "ai-cap", "ai-data", rows, {value: r => r.share, sc: {max: 100, ticks: [0, 25, 50, 75, 100]}, fmtv: v => v + "%", fill: "#6100FF", ink: "#6100FF", href: r => r.n - r.ai ? jiraMonth(r.mo, AI_NOT) : null, nHref: r => r.n ? jiraMonth(r.mo) : null, nLabelLink: true,      // a bar opens the epics of its period that are NOT marked as AI (the same population as its denominator)
+  document.getElementById("ai-sub").innerHTML = `<b>${esc(AI_EXCL_TEXT)} epics are excluded.</b>`;
+  monthChart("ai-chart", "ai-cap", "ai-data", rows, {pair: true, count: r => r.ai, side: [["Share of", "resolved"], ["Marked", "as AI"]], value: r => r.share, sc: {max: 100, ticks: [0, 50, 100]}, fmtv: v => v + "%", fill: "#6100FF", ink: "#6100FF", href: r => r.n - r.ai ? jiraMonth(r.mo, AI_NOT) : null, nHref: r => r.n ? jiraMonth(r.mo) : null, nLabelLink: true,      // a bar opens the epics of its period that are NOT marked as AI (the same population as its denominator)
     nTip: r => `${nn(r.n, "epic", "epics")} resolved in ${pwords(r.mo)}`,
     tip: r => r.share == null ? `${pTip(r.mo)}\nFewer than ${MIN_N} epics resolved, so no share is shown${r.n - r.ai ? `\nOpens the ${nn(r.n - r.ai, "epic", "epics")} not marked as AI.` : ""}` : `${pTip(r.mo)}: ${r.share}% marked as AI (${r.ai} of ${r.n})\n${r.n - r.ai ? `Opens the ${nn(r.n - r.ai, "epic", "epics")} not marked as AI.` : "Every resolved epic is marked as AI."}`, title: `Epics developed by AI agents per ${GRAN[state.gran].noun}`, col: "Developed by AI Agents",
     extra: {heads: ["Marked as AI", "Not Marked as AI", `Excluded (${AI_EXCLUDED_CATEGORIES.join(", ")})`], cells: r => [r.ai ? tlink(r.ai, jiraMonth(r.mo, " AND cf[15229] = Yes"), `${nn(r.ai, "epic", "epics")} marked as AI, resolved in ${pwords(r.mo)}`) : "0", r.n - r.ai ? tlink(r.n - r.ai, jiraMonth(r.mo, AI_NOT), aiNotTip(r.n - r.ai, `resolved in ${pwords(r.mo)}`)) : "0",
       r.excl ? tlink(r.excl, jiraMonth(r.mo, "", "excluded"), `${nn(r.excl, "epic", "epics")} in ${AI_EXCL_OR}, resolved in ${pwords(r.mo)}\n${AI_EXCL_WHY}`) : "0"]}});
   if (!state.projects.size) { head.innerHTML = ""; cap.innerHTML = ""; return; }
-  head.innerHTML = cur.share == null ? `– <small>${pwords(cur.mo)} · fewer than ${MIN_N} epics so far</small>` : `${cur.share}% <small>${pwords(cur.mo)} so far · ${cur.ai} of ${cur.n} · ${cur.n - cur.ai ? tlink(cur.n - cur.ai, jiraMonth(cur.mo, AI_NOT), aiNotTip(cur.n - cur.ai, `resolved in ${pwords(cur.mo)}`)) : "0"} not marked as AI</small>`;
+  head.innerHTML = cur.share == null ? `– <small>${pwords(cur.mo)} · fewer than ${MIN_N} epics so far</small>` : `${cur.share}% <small>${pwords(cur.mo)} so far · ${cur.ai} of ${cur.n}</small>`;
+  head.classList.add("one");
   cap.innerHTML = defs(howBody({id: "ai",
-    bl: `Use this to see how much finished work was built by AI agents. Each bar is the share of epics resolved in the ${GRAN[state.gran].noun} that were implemented by an AI agent.`,
+    bl: `Use this to see how much finished work was built by AI agents. The line is the share of epics resolved in the ${GRAN[state.gran].noun} that were implemented by an AI agent; the columns are how many.`,
     defs: [
       ["Marked as AI", `the field Implemented by AI Agent is Yes. The AGENTIC_AI_CODE label is not used.`],
       ["Not marked as AI", `the field is empty, or No without Yes. A bar opens these epics.`],
@@ -1774,7 +1794,106 @@ function renderAdoption() {
       ["Share", `marked epics over resolved epics. None is shown for fewer than 5.`]
     ],
     left: `<b>${esc(AI_EXCL_TEXT)} epics</b> are left out of every AI figure (Issue Category is ${AI_EXCLUDED_CATEGORIES.join(" or ")}). AI adoption is not measured on them. The data table counts them per period, with links.`,
-    know: `The Jira links use the same filter, so they open the epics counted. The Epics by AI tile at the top is a different window: the last ${WINDOW_DAYS} days, not this chart's running ${GRAN[state.gran].noun}. * and the dashed outline mark the running ${GRAN[state.gran].noun}.`}));
+    know: `The Jira links use the same filter, so they open the epics counted. The Epics by AI tile at the top is a different window: the last ${WINDOW_DAYS} days, not this chart's running ${GRAN[state.gran].noun}. n<5 under a column marks a count under 5. * and the dashed outline mark the running ${GRAN[state.gran].noun}.`}));
+}
+
+// ---------------------------------------------------------------- pull requests waiting: the share of open pull requests that waited a week, per period
+// Today's list (DATA.prs.list) gives the running period. A past period shows the LAST weekly record inside it (DATA.prs.history, kept by pr_history.py: {d, g: [[projects, releases, teams]], e: [[group, ready day]], nt});
+// a Month or Quarter bar is therefore a point in time, never an average. Every record is filtered the way Needs Attention filters today's list: Projects, the selected release, Teams.
+// "Waiting" here is CALENDAR days since ready for review (owner decision 2026-12-07: 7 calendar days, like a week); Needs Attention keeps its own rule in business days.
+const PR_WAIT = 7;
+const PR_REC_RV = {none: "no review yet", commented: "reviewed, no decision", changes: "changes requested", approved: "approved, not merged"};
+const prPickGroup = (pj, rl, tm) => pj.some(p => state.projects.has(p)) && rl.includes(state.release) && (!state.teams.size || (tm.length ? tm : [NO_TEAM]).some(t => state.teams.has(t)));
+function prCount(readyDays, asOf, closed = 0) {      // readyDays: the ones still open; closed: how many were closed or merged in the week (they stay in the week's total). o3: over the Needs Attention limit (business days); e7: open and waited a week (calendar days)
+  let o3 = 0, e7 = 0;
+  readyDays.forEach(ra => { if (businessDaysSince(ra, asOf) > CFG.pr.days) o3++; if (Math.floor((asOf - utc(ra)) / DAY) >= PR_WAIT) e7++; });
+  return {n: readyDays.length + closed, op: readyDays.length, cl: closed, o3, e7};
+}
+function prLiveCounts() {              // {off} when the live list cannot be used, else the counts and the review states of the ones that waited a week
+  const P = DATA.prs;
+  if (!P || P.unavailable || !Array.isArray(P.list) || P.releasesUnavailable || P.list.some(x => !Array.isArray(x.rl))) return {off: "none"};
+  if (!Array.isArray(P.closedWeek)) return {off: "closed"};
+  if (state.teams.size && (P.list.some(x => !Array.isArray(x.tm)) || P.closedWeek.some(x => !Array.isArray(x.tm)))) return {off: "team"};
+  const act = P.activeDays || 14, now = asOfDay(), mine = P.list.filter(x => prPickGroup(x.pj, x.rl, x.tm || []) && daysSince(x.up) <= act), c = prCount(mine.map(x => x.ra), now, P.closedWeek.filter(x => prPickGroup(x.pj, x.rl, x.tm || [])).length), rv = {};
+  mine.filter(x => Math.floor((now - utc(x.ra)) / DAY) >= PR_WAIT).forEach(x => { rv[x.rv] = (rv[x.rv] || 0) + 1; });
+  return {...c, rv};
+}
+function prSeries() {
+  const ps = periods(), H = DATA.prs && DATA.prs.history, wk = H && Array.isArray(H.weeks) ? H.weeks.map(w => ({d: utc(w.d), w})) : [], since = H && H.since ? utc(H.since) : null;
+  return ps.map((mo, i) => {
+    const row = {mo, n: null, e7: 0, o3: 0, snap: null, st: "gap"}, setCounts = (c, snap) => { Object.assign(row, c, {snap}); row.st = c.n >= MIN_N ? "ok" : "small"; return row; };
+    if (i === ps.length - 1) { const c = prLiveCounts(); if (c.off) { row.st = c.off === "team" ? "noteam" : c.off === "closed" ? "noclosed" : "off"; return row; } return setCounts(c, "live"); }
+    const inP = wk.filter(r => r.d >= mo.s && r.d < mo.e), r = inP[inP.length - 1];
+    if (!r) { row.st = since == null || mo.e <= since ? "pre" : "gap"; return row; }
+    if (state.teams.size && r.w.nt) { row.st = "noteam"; return row; }
+    const ok = r.w.g.map(g => prPickGroup(g[0], g[1], g[2]));
+    row.rc = !!r.w.rc;      // a week rebuilt from GitHub's timelines, not recorded live
+    return setCounts(prCount(r.w.e.filter(e => ok[e[0]]).map(e => e[1]), r.d, (r.w.x || []).filter(gi => ok[gi]).length), r.w.d);
+  });
+}
+const prShare = r => r.st === "ok" ? pct(r.e7, r.n) : null;
+// Two panels on one time axis: a share as a line above, the number behind it as columns below (the pull request card and the AI Adoption card). A period with no value breaks the line and leaves a dash; a line never bridges a gap.
+// o: share(r), count(r) (a count under 5 gets "n<5" under its column), small(r) (under the minimum: no share), dash(r) (what any other period with no share shows), side [[a, b], [a, b]] (the two panel names), fill, ink, tip(r), title, and optionally scS (a fixed share scale), href(r).
+function pairChart(host, rows, o) {
+  const shares = rows.map(o.share), counts = rows.map(o.count), scS = o.scS || niceScale(Math.max(10, ...shares.map(v => v || 0)) * 1.15, 3), scC = niceScale(Math.max(1, ...counts.map(v => v || 0)) * 1.15, 2);
+  const pl = 38, pr = 74, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, H2 = 240, t1 = 22, b1 = 104, t2 = 134, b2 = 192, bw = Math.min(30, slot * .5);
+  const y1 = v => t1 + (b1 - t1) * (1 - v / scS.max), y2 = v => t2 + (b2 - t2) * (1 - v / scC.max), every = Math.max(1, Math.ceil(78 / slot)), txt = (x, y, s, ex = "") => `<text x="${x}" y="${y}" font-size="11" fill="#5A5F6B" ${ex}>${s}</text>`;
+  const side = (y, a, b) => txt(W2 - pr + 8, y, a, 'font-weight="600" fill="#21212B"') + txt(W2 - pr + 8, y + 13, b, 'font-weight="600" fill="#21212B"');      // what each panel shows, in the right margin where the siblings put their target label
+  let g = side((t1 + b1) / 2 - 6, ...o.side[0]) + side((t2 + b2) / 2 - 6, ...o.side[1]);
+  scS.ticks.forEach(t => { g += `<line x1="${pl}" x2="${W2 - pr}" y1="${y1(t)}" y2="${y1(t)}" stroke="#E6E3DC"/>` + txt(pl - 6, y1(t) + 4, t + "%", 'text-anchor="end"'); });
+  scC.ticks.forEach(t => { g += `<line x1="${pl}" x2="${W2 - pr}" y1="${y2(t)}" y2="${y2(t)}" stroke="#E6E3DC"/>` + txt(pl - 6, y2(t) + 4, t, 'text-anchor="end"'); });
+  const cx = i => pl + slot * i + slot / 2, last = rows.length - 1;
+  shares.forEach((v, i) => { if (v == null || i === 0 || shares[i - 1] == null) return;      // the running segment is dashed
+    g += `<line x1="${cx(i - 1)}" y1="${y1(shares[i - 1])}" x2="${cx(i)}" y2="${y1(v)}" stroke="${o.fill}" stroke-width="2" stroke-linecap="round"${i === last ? ` stroke-dasharray="4 3"` : ""}/>`; });
+  rows.forEach((r, i) => {
+    let m = `<rect class="hit" x="${cx(i) - slot / 2}" y="${t1 - 14}" width="${slot}" height="${b2 - t1 + 14}" fill="transparent"/>`, v = shares[i], c = counts[i], run = i === last;
+    if (v != null) m += `<circle cx="${cx(i)}" cy="${y1(v)}" r="4.5" fill="${run ? "#fff" : o.fill}" stroke="${o.fill}" stroke-width="2"/><text x="${cx(i)}" y="${y1(v) - 10}" text-anchor="middle" font-size="12" font-weight="600" fill="${o.ink}" stroke="#fff" stroke-width="3" paint-order="stroke">${v}%</text>`;
+    else if (!o.small(r)) m += txt(cx(i), b1 - 8, o.dash(r), 'text-anchor="middle"');      // a period under the minimum shows no share and says so under its column
+    if (c != null) { const hb = c > 0 ? Math.max(4, y2(0) - y2(c)) : 0, yt = y2(0) - hb;      // a small count keeps a visible column; a column too low for a dashed outline gets a solid one, which would otherwise draw as a wavy line
+      m += `<rect x="${cx(i) - bw / 2}" y="${yt}" width="${bw}" height="${hb}" fill="${o.fill}"${run ? ` fill-opacity=".3" stroke="${o.fill}" stroke-width="${hb < 10 ? 1.5 : 2}"${hb < 10 ? "" : ` stroke-dasharray="4 2"`}` : ""}/><text x="${cx(i)}" y="${yt - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="${o.ink}" stroke="#fff" stroke-width="3" paint-order="stroke">${c}</text>`; }
+    else m += txt(cx(i), b2 - 8, "–", 'text-anchor="middle"');
+    g += ga(m, o.href ? o.href(r) : null, o.tip(r));
+    if ((last - i) % every === 0) g += txt(cx(i), b2 + 16, r.mo.label, 'text-anchor="middle" fill="#4A4F57"');
+    if (c != null && c < MIN_N) g += txt(cx(i), b2 + 30, `n&lt;${MIN_N}`, 'text-anchor="middle"');      // a column under 5 is labelled, the others are not: the number above the column is the count
+  });
+  host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
+  const cs = host.querySelector(".chartscroll"); if (cs) cs.scrollLeft = cs.scrollWidth;      // a long series opens on its latest period
+}
+const prChart = (host, rows, o) => pairChart(host, rows, {share: prShare, count: r => r.n == null ? null : r.e7, small: r => r.st === "small", dash: () => "–", side: [["Share of", "all PRs"], ["Waiting", `${PR_WAIT}+ days`]], ...o});
+function renderPrTrend() {
+  const host = document.getElementById("pr-chart"); if (!host) return;
+  const rows = prSeries(), cur = rows[rows.length - 1], prev = rows[rows.length - 2], head = document.getElementById("pr-head"), cap = document.getElementById("pr-cap"), note = document.getElementById("pr-note"), sub = document.getElementById("pr-sub");
+  const E = PR_WAIT, L = CFG.pr.days, noun = GRAN[state.gran].noun, H = DATA.prs && DATA.prs.history, since = H && H.since ? H.since : null, live = DATA.prs ? ilStamp(DATA.prs.at) : "", act = (DATA.prs && DATA.prs.activeDays) || 14;
+  sub.textContent = "Calendar days since marked ready for review.";
+  const gone = {gap: `No weekly snapshot was recorded in this ${noun}, so no value is shown.`, pre: since ? `This ${noun} ended before weekly snapshots began on ${since}, so no value is shown.` : "Weekly snapshots have not started, so no value is shown.",
+    noteam: "Pull request data has no team information, so the Teams filter cannot apply. Clear the Teams filter to see a value.", off: "Pull requests were not checked, so no value is shown.", noclosed: "This week's closed pull requests were not read, so no value is shown."};
+  const tip = r => r.st === "ok" ? `${pTip(r.mo)}\n${prShare(r)}% waiting ${E} or more days (${r.e7} of ${r.n} in the week)\n${r.snap === "live" ? `${r.op} open now, ${r.cl} closed or merged in the last 7 days` : `${r.op} still open at the end, ${r.cl} closed or merged in it`}\n${r.o3} of ${r.op} open are over ${L} business days (Needs Attention)\n` + (r.snap === "live" ? `Live, as of ${live}. The list is in Needs Attention.` : r.rc ? `Rebuilt from GitHub history for ${r.snap}${state.gran === "week" ? "" : `, the last week in this ${noun}`}. Release and team are as of today.` : `Weekly snapshot taken ${r.snap}${state.gran === "week" ? "" : `, the last one in this ${noun}`}. No list is available for a past snapshot.`)
+    : r.st === "small" ? `${pTip(r.mo)}\nFewer than ${MIN_N} pull requests in the week, so no share is shown\n${r.n} in the week, ${r.e7} waiting ${E} or more calendar days.` : `${pTip(r.mo)}\n${gone[r.st]}`;
+  const title = `Open pull requests waiting ${E} or more calendar days: share and count per ${noun}`;
+  if (!state.projects.size) { host.innerHTML = `<div class="empty">${whyEmpty("pull requests")}</div>`; head.innerHTML = cap.innerHTML = ""; note.textContent = ""; document.getElementById("pr-data").innerHTML = ""; return; }
+  if (rows.every(r => r.n == null)) host.innerHTML = `<div class="empty">${rows.some(r => r.st === "noteam") ? gone.noteam : cur.st === "off" ? gone.off : cur.st === "noclosed" ? gone.noclosed : `No weekly snapshot yet. ${since ? `Snapshots began ${since}.` : "Weekly snapshots have not started."}`}</div>`;
+  else prChart(host, rows, {fill: "#C77700", ink: "#8A5200", tip, title});
+  dataTable("pr-data", title, [GRAN[state.gran].head, "Pull Requests in the Week", `Share Waiting ${E}+ Days`, `Waiting ${E}+ Days (Count)`, "Closed in the Week", `Open Over ${L} Business Days`, "Data As Of"],
+    rows.map(r => [r.mo.label, r.n == null ? "–" : r.n, prShare(r) != null ? prShare(r) + "%" : r.st === "small" ? `n<${MIN_N}` : "–", r.n == null ? "–" : r.e7, r.n == null ? "–" : r.cl, r.n == null ? "–" : r.o3, r.snap === "live" ? `live, as of ${live}` : r.snap ? r.snap + (r.rc ? " (rebuilt)" : "") : "no snapshot"]));
+  const nWord = n => n === 1 ? "pull request" : "pull requests";
+  const sh = prShare(cur);
+  const rvTip = cur.rv ? "Of these: " + Object.keys(PR_REC_RV).filter(k => cur.rv[k]).map(k => `${PR_REC_RV[k]}: ${cur.rv[k]}`).join(" · ") : "";
+  const cnt = cur.e7 ? `<a href="#h-attn" class="prcount" data-pr-open ${tipAttr(`${cur.e7} of ${cur.n} open ${nWord(cur.n)} waiting ${E} or more days\n${rvTip}\nOpens Needs Attention. It lists every pull request over ${L} business days, so it can show more than these ${cur.e7}.`, "x")} aria-label="${esc(`${cur.e7} ${nWord(cur.e7)} waiting ${E} or more calendar days. Opens the Needs Attention list on this page, which may list more`)}">${cur.e7}</a>` : String(cur.e7);
+  head.innerHTML = cur.st === "off" ? `– <small>pull requests not checked</small>` : cur.st === "noteam" ? `– <small>${esc(gone.noteam)}</small>` : cur.st === "noclosed" ? `– <small>${esc(gone.noclosed)}</small>` : !cur.n ? `– <small>${pwords(cur.mo)} · no pull requests</small>`
+    : sh == null ? `– <small>${pwords(cur.mo)} · ${cnt} of ${cur.n} · too few for a percentage</small>` : `${sh}% <small>${pwords(cur.mo)} · ${cnt} of ${cur.n} pull requests</small>`;
+  head.classList.toggle("one", cur.st === "ok" || cur.st === "small");
+  const a = head.querySelector("[data-pr-open]"); if (a) a.onclick = e => { e.preventDefault(); openAttnGroup("pr-aging"); };
+  note.textContent = [since && rows[0].mo.s < utc(since) ? `Weekly snapshots began ${since}; earlier ${GRAN[state.gran].plural} show a dash.` : "", !DATA.prs ? "" : DATA.prs.unavailable ? `Pull requests were not checked: ${DATA.prs.unavailable}.` : DATA.prs.refreshFailed ? `Pull requests were not refreshed (${DATA.prs.refreshFailed}). The running ${noun} uses the list as of ${live}.` : ""].filter(Boolean).join(" ");
+  cap.innerHTML = defs(howBody({id: "pr",
+    bl: `Use this to see whether pull requests waiting ${E} or more days are becoming more or less common. The line is their share of the week's pull requests; the columns are how many.`,
+    defs: [
+      ["In the week", `open and ready for review at some time in the week, so also the ones closed or merged in it, counted in the week they close. Not a draft, naming a Jira issue of a selected project and release, with activity in the last ${act} days (for a closed one, the ${act} days before it closed).`],
+      [`Waiting ${E}+ days`, `still open at the end of the week and ${E} or more calendar days since it was marked ready for review, counted to the day the data was taken. Reviews and approvals do not stop the count. Needs Attention counts business days and lists pull requests over ${L} business days.`],
+      ["Share", `waiting ${E}+ days divided by all in the week, as a percentage. None is shown for fewer than ${MIN_N} in the week. n= under a point is that count.`],
+      ["Weekly snapshot", `one is kept per week, the last read of the week. A Month or Quarter point is the last snapshot inside it, not an average or sum. The running ${noun} is live: the pull requests open now, plus the ones closed in the last 7 days. Weeks before the first live read were rebuilt from GitHub history, with release and team as of today and activity approximate.`]
+    ],
+    left: `Not counted in either number: drafts (also a pull request closed as a draft), bots, pull requests labelled do-not-review or wip, pull requests with no activity in the last ${act} days, and one closed after ${act} days with no activity.`,
+    know: `Follows Projects, Release and Teams; Group By sets the period. Past points use the projects, releases and teams recorded at the time, so compare points only under one selection. A pull request that closes stays in its week's total, so merging quickly never raises the share, and closing one that waited lowers it. Read the count and n= with it. A period with no snapshot shows a dash and breaks the line, never zero. * and the dashed outline mark the running ${noun}. n<5 under a column marks a count under 5. A search on GitHub shows more, because it also includes drafts, bots and pull requests with no recent activity.`}));
 }
 
 // ---------------------------------------------------------------- burnup
@@ -3305,6 +3424,11 @@ function attnTip(it, reasons, onlyFirst) {
   (reasons || []).forEach(r => lines.push(r.rule + (r.rule.endsWith(".") ? "" : "."), `${r.value}${r.threshold ? `; limit ${r.threshold}` : ""} (${r.source}).`));
   return lines.join("\n");
 }
+function openAttnGroup(id) {          // open the details, expand that group, scroll to it (script scroll: the hash holds the filters)
+  attnUi.panel = true; attnUi.open.add(id); anchorUserAt = performance.now(); renderAttention(); gtip().style.display = "none";
+  const gb = document.querySelector(`#attn [data-act="grp-${id}"]`);
+  if (gb) { gb.closest(".agrp").scrollIntoView({block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); gb.focus({preventScroll: true}); }
+}
 function renderAttention() {
   const host = document.getElementById("attn"); if (!host) return;
   const sum = document.getElementById("attn-sum"), body = document.getElementById("attn-body"), tog = document.getElementById("attn-toggle"), all = document.getElementById("attn-all");
@@ -3397,11 +3521,7 @@ function renderAttention() {
     SEC.go("h-deps");
   });
   tog.onclick = () => { attnUi.panel = !attnUi.panel; withAnchor(renderAttention, "#attn-toggle"); tog.focus({preventScroll: true}); };
-  sum.querySelectorAll(".achip").forEach(b => b.onclick = () => {          // open the details, expand that group, scroll to it (script scroll: the hash holds the filters)
-    const id = b.dataset.chip; attnUi.panel = true; attnUi.open.add(id); anchorUserAt = performance.now(); renderAttention(); gtip().style.display = "none";
-    const gb = document.querySelector(`#attn [data-act="grp-${id}"]`);
-    if (gb) { gb.closest(".agrp").scrollIntoView({block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); gb.focus({preventScroll: true}); }
-  });
+  sum.querySelectorAll(".achip").forEach(b => b.onclick = () => openAttnGroup(b.dataset.chip));
   all.textContent = ids.concat(M.hygTotal ? ["hygiene"] : []).every(id => attnUi.open.has(id)) ? "Collapse All" : "Expand All";
   all.onclick = () => { const every = ids.concat(M.hygTotal ? ["hygiene"] : []); const allOpen = every.every(id => attnUi.open.has(id)); every.forEach(id => allOpen ? attnUi.open.delete(id) : attnUi.open.add(id)); withAnchor(renderAttention, "#attn-all"); all.focus({preventScroll: true}); };
   nowrapDates();
@@ -4735,7 +4855,7 @@ function update(opts) {
 }
 function updateCore() {
   const CXO = PRODUCT === "cxone";                       // a product view draws no NFRs, CXCROSS, Capabilities, Cycles or Release Analysis (they are hidden: they rest on the CXone organisation and its releases)
-  syncControls(); saveState(); renderKpis(); renderStatus(); renderBurnup(); renderEfficiency(); CXO && renderCharts(); renderBugs(); renderCfb(); renderOpenCfb(); renderCfbAbout(); renderDeps(); renderAttention(); CXO && renderCapabilities(); CXO && renderCx(); CXO && renderNfr(); renderAdoption(); CXO && renderCapDone(); CXO && renderCycles();
+  syncControls(); saveState(); renderKpis(); renderStatus(); renderBurnup(); renderEfficiency(); CXO && renderCharts(); renderBugs(); renderCfb(); renderOpenCfb(); renderCfbAbout(); renderDeps(); renderAttention(); CXO && renderCapabilities(); CXO && renderCx(); CXO && renderNfr(); renderAdoption(); renderPrTrend(); CXO && renderCapDone(); CXO && renderCycles();
   CXO && renderBreakdowns(); CXO && renderDQ(); renderMeta(); tipPass(); nowrapDates(); fitSticky();
 }
 // ONE stamp in the header: the oldest time among the LIVE sources (every open and every click refreshes them; after a Refresh they all carry the refresh time, a failed step keeps its old time).
@@ -5317,7 +5437,6 @@ if (PRODUCT !== "cxone") {                                       // the strip en
     const h = document.getElementById(id), sec = h && h.closest("section"); if (sec) sec.hidden = true;
     document.querySelectorAll(`a.skip[data-skip="${id}"]`).forEach(k => { if (!k.closest("section[hidden]")) k.remove(); });      // no "Skip to ..." link to a section the view does not have
   });
-  if (sectionOff("h-eff")) { const gh = document.getElementById("gran-hint"); if (gh) gh.textContent = "The chart below; the tiles use the last 30 days."; }
 }
 const SEC = (() => {
   const nav = document.getElementById("secnav"), list = document.getElementById("seclist"), links = [...list.querySelectorAll("a")];
@@ -5462,7 +5581,7 @@ window.addEventListener("resize", () => {                     // charts are draw
   resizeTimer = setTimeout(() => {
     fitSticky();
     const w = document.documentElement.clientWidth;
-    if (w !== lastVW) { lastVW = w; renderBurnup(); renderBugs(); renderCfb(); renderEfficiency(); renderAdoption(); tipPass(); }
+    if (w !== lastVW) { lastVW = w; renderBurnup(); renderBugs(); renderCfb(); renderEfficiency(); renderAdoption(); renderPrTrend(); tipPass(); }
   }, 150);
 });
 // ---------------------------------------------------------------- FT Enablement (a self-contained block: the calendar of feature-toggle enablement events)
