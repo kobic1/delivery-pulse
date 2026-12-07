@@ -655,6 +655,7 @@ footer.f b { color:var(--ink); }
       <div class="fg hideable" id="g-projects"><span class="lbl" id="lbl-projects">Projects</span>
         <div class="chips seg" id="f-projects" role="group" aria-labelledby="lbl-projects"></div>
         <button type="button" class="btn multi" id="f-multi" aria-pressed="false" aria-describedby="f-multi-desc" data-tip="Select several projects: click chips to add or remove them. Shift-click does the same." data-link="0">Multi-Select</button><span class="multihint" id="f-multihint" hidden>Click projects to add or remove</span><span class="sr" id="f-multi-desc">Select several projects: click chips to add or remove them. Shift-click does the same.</span></div>
+      <div class="fg hideable" id="g-area" hidden><label for="f-area" id="lbl-area">Area</label><select id="f-area"></select></div>
       <div class="fg teamsel hideable" id="teamsel"><span class="lbl" id="lbl-teams">Teams</span>
         <button class="btn" id="f-teams-btn" type="button" aria-expanded="false" aria-controls="f-teams-panel" aria-labelledby="lbl-teams f-teams-btn">All Teams</button>
         <div class="teampanel" id="f-teams-panel" role="group" aria-label="Teams" tabindex="-1">
@@ -945,10 +946,16 @@ const PRODUCT_HIDDEN = ["h-nfr", "h-cx", "h-capview", "h-cycles", "h-analysis", 
 const PRODUCT_OFF = {PMSTND: ["h-burnup", "h-eff", "h-deps"]};                    // sections taken out of ONE product's view (owner decision, 2026-11-12): PMSTND shows Needs Attention, AI Adoption and Quality only
 const hiddenFor = p => p === "cxone" ? [] : [...PRODUCT_HIDDEN, ...(PRODUCT_OFF[p] || [])];
 const HASH_IS_TOKEN = /^#[^=&]+$/.test(location.hash);
+const areaSlug = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");          // "Some Name" -> "some-name": the address part of an area (#area-some-name, #area-some-name~quality)
 const DEEP = (() => {
   if (!HASH_IS_TOKEN) return null;
   let raw = ""; try { raw = decodeURIComponent(location.hash.slice(1)).toLowerCase(); } catch (e) { return null; }
-  const [a, b] = raw.includes("~") ? raw.split("~", 2) : [raw, ""], prod = ["cxone", ...PRODUCT_NAMES].find(n => n.toLowerCase() === a);
+  const [a, b] = raw.includes("~") ? raw.split("~", 2) : [raw, ""];
+  if (a.startsWith("area-")) {                                      // an area link: the page opens on that manager's area (their teams selected), on the section after the ~ when there is one
+    const hit = (DATA_ALL.areas || []).find(x => areaSlug(x.name) === a.slice(5));
+    return {product: null, id: DEEP_SECTIONS[b] || null, area: hit ? hit.name : null};
+  }
+  const prod = ["cxone", ...PRODUCT_NAMES].find(n => n.toLowerCase() === a);
   return {product: prod || null, id: DEEP_SECTIONS[prod ? b : raw.includes("~") ? "" : a] || null};
 })();
 const PRODUCT = (() => {
@@ -1054,6 +1061,43 @@ const nn = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : man
 const KNOWN_TEAMS = new Set([NO_TEAM]);
 DATA.epics.forEach(e => (e.tm || []).forEach(t => KNOWN_TEAMS.add(t)));
 DATA.bugs.forEach(b => { if (b.tm) KNOWN_TEAMS.add(b.tm); });
+// ---------------------------------------------------------------- Area: a manager's area is the teams that manager owns. DATA.areas ([{name, teams}], a private file read at build time) and DATA.areasProject
+// (the project whose selection shows the filter) are absent in a build that has none: the control then never appears. Choosing an area selects its teams in the Teams filter; the area shown is always derived
+// from the teams selected (the same set of teams = that area), so there is no second state to keep in step, the link already carries it (t=), and Reset Filters clears it.
+const teamKey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");          // "PandA-Auto" finds "PandA- Auto", "CTI_Sunshine" finds "CTI Sunshine"
+let areasMemo = null;
+function areasNow() {                                                          // each area with the teams the areas project has (found) and the ones it has not (missing); read again when a Refresh adds epics or bugs
+  if (!Array.isArray(DATA.areas) || !DATA.areas.length) return [];
+  const sig = DATA.epics.length + ":" + DATA.bugs.length;
+  if (areasMemo && areasMemo.sig === sig) return areasMemo.list;
+  const seen = new Map();                                                       // the teams of the areas project (an epic's team, or a bug's: the Teams menu lists both), by spelling-insensitive key
+  const add = t => { const k = teamKey(t); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(t); };
+  DATA.epics.filter(e => !DATA.areasProject || e.p === DATA.areasProject).forEach(e => (e.tm || []).forEach(add));
+  DATA.bugs.filter(b => b.tm && (!DATA.areasProject || b.p === DATA.areasProject)).forEach(b => add(b.tm));
+  const list = DATA.areas.map(a => {
+    const found = [], missing = [];
+    a.teams.forEach(t => { const hit = seen.get(teamKey(t)); hit ? hit.forEach(x => { if (!found.includes(x)) found.push(x); }) : missing.push(t); });
+    return {name: a.name, teams: a.teams, found, missing};
+  });
+  areasMemo = {sig, list};
+  return list;
+}
+const hasAreas = () => Array.isArray(DATA.areas) && DATA.areas.length > 0;
+const sameTeams = (set, list) => set.size === list.length && list.every(t => set.has(t));
+var deepReady = false;                                                         // set once the deep-link code below has run (a var: syncControls reads it during the first draw, before that code)
+let areaPick = "";                                                              // the area the reader chose last: two areas can resolve to the same teams, and the chosen one keeps its name while its teams are still the selection
+const areaNow = () => {
+  if (!state.teams.size) return null;
+  const all = areasNow(), fits = all.filter(a => a.found.length && sameTeams(state.teams, a.found));
+  return fits.find(a => a.name === areaPick) || fits[0] || null;
+};
+function applyArea(name) {                                                     // a link names an area: its teams are selected, in the areas project (alone unless the link already picked some projects that include it)
+  const a = areasNow().find(x => x.name === name);
+  if (!a || !a.found.length) return false;
+  if (!state.projects.has(DATA.areasProject) || state.projects.size === projectsAll.length) state.projects = new Set([DATA.areasProject]);
+  state.teams = new Set(a.found); areaPick = a.name;
+  return true;
+}
 
 // ---------------------------------------------------------------- state (kept in the URL when opened as a file, in browser storage in the viewer)
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
@@ -1069,6 +1113,7 @@ function readParams(h) {
   if (h.get("r") && DATA.releases.includes(h.get("r"))) state.release = h.get("r");
   { const p = (list("p") || []).filter(x => projectsAll.includes(x)); if (p.length) state.projects = new Set(projectsAll.filter(x => p.includes(x))); }      // p=none (an older link) reads as all projects: no view has an empty selection
   const t = (list("t") || []).filter(x => KNOWN_TEAMS.has(x)); if (t.length) state.teams = new Set(t);
+  if (h.get("a") && hasAreas() && PRODUCT === "cxone") applyArea(h.get("a"));               // a=<area name>: the area's teams (a link that has it and t= agree; an area that is no longer in the list is ignored and t= stands)
   { const d = (list("dc") || []).filter(x => DC_IDS.includes(x)); if (d.length) state.dc = new Set(d); }      // dc=1 or dc=2; an empty or unknown value reads as both (a link of the older two-checkbox control reads the same way). An older link with c=... (a removed filter) is not read
   { const pd = state.projects.size === 1 ? (list("pd") || []) : [];      // pd=<pod>|<pod>|~none: the Cycles pod filter, read only with exactly one project selected; a pod the project does not have is not accepted
     if (pd.length) { const known = new Set([...(podRegistry().per[[...state.projects][0]] || [])].map(l => l.toLowerCase())); const ok = pd.map(x => x.toLowerCase()).filter(x => x === CY_NOPOD || known.has(x)); if (ok.length) state.pods = new Set(ok); } }
@@ -1091,6 +1136,7 @@ function serialize() {
   h.set("r", state.release);
   if (state.projects.size !== projectsAll.length && state.projects.size) h.set("p", projectsAll.filter(x => state.projects.has(x)).join("|"));      // canonical project order, whatever order they were clicked in
   if (state.teams.size) h.set("t", [...state.teams].join("|"));
+  { const ar = hasAreas() && PRODUCT === "cxone" ? areaNow() : null; if (ar) h.set("a", ar.name); }      // the area chosen (its teams are in t= too)
   if (state.dc.size !== DC_IDS.length) h.set("dc", DC_IDS.filter(x => state.dc.has(x)).join("|"));      // omitted when both cycles are shown
   if (state.pods.size && state.projects.size === 1) h.set("pd", [...state.pods].sort().join("|"));      // the Cycles pod filter: only with one project selected
   if (state.ax !== "no") h.set("ax", state.ax);
@@ -1107,6 +1153,10 @@ function serialize() {
   return h.toString();
 }
 function loadState() {
+  loadStored();
+  try { if (DEEP && DEEP.area && hasAreas() && PRODUCT === "cxone") applyArea(DEEP.area); } catch (e) { /* the page opens as it is */ }      // an area link (#area-name) is a filter: it wins over the saved ones
+}
+function loadStored() {
   try {
     const fromHash = new URLSearchParams(location.hash.slice(1));
     if (!HASH_IS_TOKEN && [...fromHash.keys()].length) return readParams(fromHash);                 // any filter in the address is a view, with or without r=
@@ -4447,6 +4497,13 @@ function buildFilters() {
     const n = dcState(); announce(n.all ? "Showing every delivery cycle in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles" : `Showing ${dcWord(n)} in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles`);
   };
   document.getElementById("f-ax").onchange = e => { state.ax = e.target.value; update({hold: holdSel(e.target)}); };
+  document.getElementById("f-area").onchange = e => {              // an area selects its teams (none: all teams); a team the list has and Jira has not is left out and said so in the hover and the live region
+    const a = areasNow().find(x => x.name === e.target.value);
+    if (a && !a.found.length) { syncControls(); return; }                          // its option is disabled; nothing to select: the control goes back to what is selected
+    areaPick = a ? a.name : ""; state.teams = new Set(a ? a.found : []); update({hold: holdSel(e.target)});
+    announce(a ? `Area ${a.name}: ${nn(a.found.length, "team", "teams")} selected${a.missing.length ? `; not found in ${DATA.areasProject}: ${a.missing.join(", ")}` : ""}` : "All teams");
+  };
+
   const bp = document.getElementById("f-bpri");
   bp.innerHTML = PRI_ALL.map(k => `<label class="chip"><input type="checkbox" value="${k}"> ${k}</label>`).join("");
   bp.onchange = e => { e.target.checked ? state.bugPri.add(e.target.value) : state.bugPri.delete(e.target.value); update({hold: holdSel(e.target)}); };
@@ -4580,9 +4637,21 @@ function syncControls() {
     st.textContent = dcStatus(d); st.hidden = !st.textContent;
     note.textContent = !d.win ? "" : !d.has2 ? "No Cycle 2: the release ends by W6" : ""; note.hidden = !note.textContent; }      // the bar stays as tall as it was whichever cycle is selected: only the missing-Cycle-2 case adds a line
   syncProductUi();
+  { const g = document.getElementById("g-area"), fa = document.getElementById("f-area");           // the Area filter: only in a build that has areas, only while the areas project is one of those selected (not in a product view)
+    const show = hasAreas() && PRODUCT === "cxone" && state.projects.has(DATA.areasProject) && state.projects.size < projectsAll.length;
+    g.hidden = !show;
+    if (hasAreas()) {
+      const all = areasNow(), cur = areaNow(), custom = state.teams.size > 0 && !cur;
+      fa.innerHTML = `<option value="">All Areas</option>` + all.map(a => a.found.length ? `<option value="${esc(a.name)}">${esc(a.name)}</option>` : `<option value="${esc(a.name)}" disabled>${esc(a.name)} (no matching teams)</option>`).join("") + (custom ? `<option value="" disabled>Custom teams</option>` : "");
+      fa.selectedIndex = cur ? all.indexOf(cur) + 1 : custom ? all.length + 1 : 0;
+      g.classList.toggle("changed", !!cur || custom);
+      fa.title = cur ? `${cur.name}: ${cur.found.join(", ")}${cur.missing.length ? `. Not found in ${DATA.areasProject}, so not selected: ${cur.missing.join(", ")}` : ""}` : "";
+    }
+  }
   const n = state.teams.size;
   { const tb = document.getElementById("f-teams-btn"); tb.textContent = n === 0 ? "All Teams" : n === 1 ? [...state.teams][0] : `${n} Teams`; tb.title = n === 1 ? tb.textContent : ""; }
   renderTeamList();
+  if (deepReady) writeAreaToken();
 }
 // ---- scroll anchoring: a filter change re-renders sections whose heights change above the reader, so the block being looked at is kept at the same screen position.
 // The finest stable block (a chart, table, board) that holds the middle of the visible area is the anchor; its top offset is recorded before the render and restored right after it
@@ -5349,10 +5418,19 @@ function deepOpen() {
 }
 if (DEEP && DEEP.id) deepOpen();
 if (history.scrollRestoration === "manual") setTimeout(() => { try { history.scrollRestoration = "auto"; } catch (e) { /* stays */ } }, 4000);      // set by a product switch for this one load
-const deepToken = id => {                                             // [product~]section for a section id; the product alone at the top of a product view
-  const rev = Object.entries(DEEP_SECTIONS).find(([k, v]) => v === id), prod = PRODUCT === "cxone" ? "" : PRODUCT.toLowerCase();
-  return [prod, rev ? rev[0] : ""].filter(Boolean).join("~");
+const deepToken = id => {                                             // [product~|area-name~]section for a section id; the product or the area alone at the top
+  const rev = Object.entries(DEEP_SECTIONS).find(([k, v]) => v === id), ar = hasAreas() && PRODUCT === "cxone" ? areaNow() : null;
+  const head = PRODUCT !== "cxone" ? PRODUCT.toLowerCase() : ar ? "area-" + areaSlug(ar.name) : "";
+  return [head, rev ? rev[0] : ""].filter(Boolean).join("~");
 };
+let areaTokenWas = DEEP && DEEP.area ? areaSlug(DEEP.area) : "";             // the area in the address now: it is written when the reader picks or drops an area, and again as the section moves
+function writeAreaToken() {                                           // published page: the address names the area chosen, so a copied address opens on it (the file page keeps it in a=)
+  if (!RUNTIME || !hasAreas() || PRODUCT !== "cxone" || !deepSettled) return;
+  const ar = areaNow(), now = ar ? areaSlug(ar.name) : "";
+  if (now === areaTokenWas) return;
+  areaTokenWas = now;
+  try { history.replaceState(null, "", "#" + (deepToken(SEC.top() ? "" : SEC.current()) || "cxone")); } catch (x) { /* the address stays as it was */ }
+}
 let deepWriteAt = 0, deepSettled = !(DEEP && DEEP.id);              // a link that names a section: the address is left alone until the page has landed on it and the reader moves
 if (!deepSettled) { const done = () => { deepSettled = true; }; setTimeout(done, 4000); ["wheel", "touchstart", "keydown", "mousedown"].forEach(ev => window.addEventListener(ev, done, {once: true, passive: true})); }
 if (RUNTIME) window.addEventListener("dp-section-go", e => {                  // a click on the strip: no waiting for the scroll to settle
@@ -5368,6 +5446,7 @@ if (RUNTIME) window.addEventListener("dp-section", e => {
 const LIVE_GUARD_MS = 0;
 if (RUNTIME) setTimeout(() => { let recent = false; try { const l = Number(localStorage.getItem("dp.lastRefresh")); recent = LIVE_GUARD_MS > 0 && l && Date.now() - l < LIVE_GUARD_MS; } catch (e) { /* no storage */ }
   const fresh = LIVE_GUARD_MS > 0 && Date.now() - new Date(DATA.refreshedAt || DATA.generated) < LIVE_GUARD_MS; if (!recent && !fresh && !refresh.busy) refresh({auto: true}); }, 600);
+deepReady = true; writeAreaToken();                                  // the address names the area the page opened on (a saved one included)
 window.addEventListener("hashchange", () => {                 // an edited address is a new view (file mode only; the published page keeps filters in storage)
   if (RUNTIME) return;
   resetFilters();

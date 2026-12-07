@@ -39,3 +39,11 @@ def test_products_fail_when_one_is_missing_unavailable_or_old_and_pass_when_coun
     assert any("lists products" in f for f in bad) and any("MS: the pull is 9." in f for f in bad) and any("ENG is not in the page" in f for f in bad)
     short = RJ.products(None, {"productList": ["MS", "ENG"], "products": {"MS": {**good, "epics": good["epics"][:1]}}}, 6, 0)
     assert any("MS epics in any of the releases (each counted once): page 1 vs Jira 2" in f for f in short) and any("ENG is not in the page (missing)" in f for f in short)
+
+
+def test_areas_report_counts_found_teams_without_naming_a_manager_and_never_fails(monkeypatch, capsys):
+    monkeypatch.setattr(RJ.BD, "SCOPE_CFG", {"areas_project": "P1"})
+    data = {"epics": [{"p": "P1", "tm": ["Team One", "PandA- Auto"]}, {"p": "P2", "tm": ["Other Team"]}], "bugs": [{"p": "P1", "tm": "Bug Only"}, {"p": "P1"}]}
+    RJ.areas_report(data, [{"name": "Some Manager", "teams": ["team-one", "PandA-Auto", "Other Team", "bug_only", "Gone"]}])
+    out = capsys.readouterr().out
+    assert "area 1: 3 of 5 teams found; not found: Other Team, Gone" in out and "Some Manager" not in out

@@ -726,3 +726,55 @@ def test_a_scopes_open_customer_found_count_is_its_own_projects_only(monkeypatch
     bd = _load_with_scope(monkeypatch, None)
     bd.collect_cfb(FakeJira())
     assert [q for q in sent if "status not in" in q][0].startswith("issuetype = Bug")             # the default page keeps its all-projects count
+
+
+# ---- the Area filter: a private list of manager areas (DP_AREAS_FILE) embedded at render time; the repository names no one ----
+def test_the_cxrec_scope_names_the_project_that_shows_the_area_filter_and_holds_no_area_list():
+    cfg = json.loads((HERE / "scopes" / "cxrec.json").read_text(encoding="utf-8"))
+    assert cfg["areas_project"] == "CXREC" and cfg["areas_project"] in cfg["projects"]
+    assert "areas" not in cfg and not list((HERE / "scopes").glob("*area*"))           # the names live in a file outside this public repository
+
+
+def test_load_areas_reads_the_private_file_and_stops_the_build_on_anything_unusable(monkeypatch, restore_default_scope, tmp_path):
+    f = tmp_path / "areas.json"
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    monkeypatch.delenv("DP_AREAS_FILE", raising=False)
+    assert bd.load_areas() == []                                                       # no file: no filter, the page is as it was
+    monkeypatch.setenv("DP_AREAS_FILE", str(f))
+    with pytest.raises(SystemExit):
+        bd.load_areas()                                                                # named but missing
+    f.write_text('[{"name": " Owner One ", "teams": ["Alpha", "Beta", "Alpha"]}, {"name": "Owner Two", "teams": ["Gamma"]}]', encoding="utf-8")
+    assert bd.load_areas() == [{"name": "Owner One", "teams": ["Alpha", "Beta"]}, {"name": "Owner Two", "teams": ["Gamma"]}]      # trimmed, a repeated team once
+    for bad in ["not json", "[]", "{}", '[{"name": "A", "teams": []}]', '[{"name": "", "teams": ["T"]}]', '[{"name": "A", "teams": [1]}]',
+                '[{"name": "A", "teams": ["T"]}, {"name": "A", "teams": ["U"]}]']:
+        f.write_text(bad, encoding="utf-8")
+        with pytest.raises(SystemExit) as e:
+            bd.load_areas()
+        assert "Owner" not in str(e.value)                                              # the message never echoes the file
+
+
+def test_an_areas_file_without_a_scope_that_names_its_project_stops_the_build(monkeypatch, restore_default_scope, tmp_path):
+    f = tmp_path / "areas.json"
+    f.write_text('[{"name": "A", "teams": ["T"]}]', encoding="utf-8")
+    bd = _load_with_scope(monkeypatch, None)
+    monkeypatch.setenv("DP_AREAS_FILE", str(f))
+    with pytest.raises(SystemExit):
+        bd.load_areas()                                                                # the default page has no Area filter
+
+
+def test_the_private_area_list_is_never_written_into_the_saved_payload(monkeypatch, restore_default_scope, tmp_path):
+    """main() saves the payload again when the render learned the cloud id; the manager list render embedded for the page must not go with it."""
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    data_path = tmp_path / "program_data.json"
+    data_path.write_text("{}", encoding="utf-8")
+    saved = []
+
+    def fake_render(data):
+        data["areas"], data["areasProject"], data["cloudId"] = [{"name": "Owner", "teams": ["T"]}], "CXREC", "cloud-1"
+
+    monkeypatch.setattr(bd, "DATA_PATH", data_path)
+    monkeypatch.setattr(bd, "render", fake_render)
+    monkeypatch.setattr(bd, "save_data", lambda d: saved.append(json.dumps(d)))
+    monkeypatch.setattr(sys, "argv", ["build_dashboard.py", "--reuse"])
+    assert bd.main() == 0
+    assert len(saved) == 1 and "areas" not in saved[0] and "Owner" not in saved[0] and "cloud-1" in saved[0]
