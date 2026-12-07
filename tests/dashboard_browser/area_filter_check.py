@@ -48,11 +48,14 @@ def with_areas(data):
     return {**data, "areas": areas, "areasProject": project}, project, want, other
 
 
-def open_page(data, name, hash_=""):
+RUNTIME = "<script>window.claude = {use: () => Promise.resolve(null)};</script>"                 # the published page: filters in storage, the address carries only a #token
+
+
+def open_page(data, name, hash_="", runtime=False):
     ch = ctx.chrome
     ch.cmd("Emulation.setTimezoneOverride", timezoneId="Asia/Jerusalem")
     ch.viewport(1400, 900)
-    ch.goto(ctx.write(kit.wrap(MS.render_page(data)), name) + hash_)
+    ch.goto(ctx.write(kit.wrap(MS.render_page(data), prelude=RUNTIME if runtime else ""), name) + hash_)
     assert kit.wait_ready(ch), "the page did not draw: " + str(ch.console_errors()[:2])
     time.sleep(0.4)
     return ch
@@ -219,6 +222,59 @@ def _(t: T):
     time.sleep(0.5)
     t.check(shown(ch) and chosen(ch) == "Area Owner Two" and selected_teams(ch) == want["Area Owner Two"], f"the link opens on {chosen(ch)!r} with teams {selected_teams(ch)}")
     t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
+
+
+def view(ch):
+    return ch.js("({projects: [...state.projects], teams: [...state.teams].sort(), hash: location.hash, shown: !document.getElementById('g-area').hidden})")
+
+
+@SUITE.test("the_area_is_in_the_address_of_a_file_page_and_a_link_with_it_opens_on_the_area")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    ch = open_page(data, "area_url")
+    click_project(ch, project)
+    pick_area(ch, "Area Owner Two")
+    v = view(ch)
+    t.check("a=Area+Owner+Two" in v["hash"] and "t=" in v["hash"], f"the address after choosing an area: {v['hash']}")
+    pick_area(ch, "")
+    t.check("a=" not in view(ch)["hash"], f"All Areas leaves the area in the address: {view(ch)['hash']}")
+    ch.goto(ch.js("location.href").split("#")[0] + "#a=Area+Owner+Two")                      # a predefined filter: no project, no teams, only the area
+    t.check(kit.wait_ready(ch), "the page did not draw from the link")
+    time.sleep(0.5)
+    v = view(ch)
+    t.check(v["projects"] == [project] and v["teams"] == want["Area Owner Two"] and v["shown"] and chosen(ch) == "Area Owner Two", f"the link opened on {v}, control {chosen(ch)!r}")
+    ch.goto(ch.js("location.href").split("#")[0] + "#a=Nobody+At+All")                         # an area the list does not have: the page opens as usual
+    t.check(kit.wait_ready(ch), "the page did not draw")
+    time.sleep(0.4)
+    t.check(view(ch)["teams"] == [] and not ch.console_errors(), f"an unknown area changed the view: {view(ch)}")
+
+
+@SUITE.test("an_area_token_opens_the_area_and_a_section_and_the_published_address_follows_the_choice")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    ch = open_page(data, "area_tok", "#area-area-owner-two~quality")
+    v = view(ch)
+    t.check(v["projects"] == [project] and v["teams"] == want["Area Owner Two"] and chosen(ch) == "Area Owner Two", f"the token opened on {v}, control {chosen(ch)!r}")
+    top = ch.js("Math.round(document.getElementById('h-bugs').getBoundingClientRect().top)")
+    t.check(top is not None and 0 <= top < 420, f"the section after the ~ is not in view (top {top})")
+    ch = open_page(data, "area_tok2", "#area-nobody-here")
+    t.check(view(ch)["teams"] == [] and not ch.console_errors(), f"an unknown area token changed the view: {view(ch)}")
+    # the published page: the address is a plain #token that names the area, written when it is picked or dropped
+    ch = open_page(data, "area_rt", "#area-area-owner-one", runtime=True)
+    t.check(view(ch)["hash"] == "#area-area-owner-one" and chosen(ch) == "Area Owner One", f"published page opened on {view(ch)['hash']}, control {chosen(ch)!r}")
+    pick_area(ch, "Area Owner Two")
+    t.check(view(ch)["hash"] == "#area-area-owner-two", f"after choosing another area the address is {view(ch)['hash']}")
+    ch.js("document.querySelector('#f-teams-list input[data-t]:checked').click()")             # a hand-made selection is no area
+    time.sleep(0.4)
+    t.check(view(ch)["hash"] == "#cxone", f"after the teams stopped being an area the address is {view(ch)['hash']}")
+    pick_area(ch, "Area Owner One")
+    ch.js("document.getElementById('f-reset').click()")
+    time.sleep(0.4)
+    t.check(view(ch)["hash"] == "#cxone", f"after Reset Filters the address is {view(ch)['hash']}")
+    pick_area(ch, "Area Owner One")
+    ch.js("document.getElementById('f-area').value = ''; document.getElementById('f-area').dispatchEvent(new Event('change', {bubbles: true}))")
+    time.sleep(0.4)
+    t.check(view(ch)["hash"] == "#cxone" and not ch.console_errors(), f"after All Areas the address is {view(ch)['hash']}: {ch.console_errors()[:2]}")
 
 
 @SUITE.test("the_area_filter_is_not_in_a_product_view")
