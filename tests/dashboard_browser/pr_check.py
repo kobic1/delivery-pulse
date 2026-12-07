@@ -162,11 +162,11 @@ def _(t: T):
         if not t.check(x, f"no row for {key}"):
             continue
         cal = (now - dt.date.fromisoformat(rec["ra"])).days
-        t.check(x["text"] == f"{bd} business days since ready for review (limit 3{', escalation at 7' if esc else ''})", f"{key}: row text {x['text']!r}")
-        t.check(f"{bd} business days ({cal} calendar days) since {rec['ra']}; last activity {rec['up']}; limit 3 business days ({SOURCE})." in x["tip"], f"{key}: hover {x['tip']!r}")
+        t.check(x["text"] == f"{cal} calendar days since ready for review (limit 3 business days{', escalation at 7' if esc else ''})", f"{key}: row text {x['text']!r}")
+        t.check(f"{cal} calendar days ({bd} business days) since {rec['ra']}; last activity {rec['up']}; limit 3 business days ({SOURCE})." in x["tip"], f"{key}: hover {x['tip']!r}")
         t.check("Open pull request that has waited longer than the limit since it was marked ready for review" in x["tip"] and "with activity in the last 14 days" in x["tip"], f"{key}: the rule is not in the hover")
         t.check(x["href"] == f"https://github.com/example-org/{rec['r']}/pull/{rec['n']}", f"{key}: the link goes to {x['href']!r}")
-        t.check(x["aria"] == f"{rec['r']} pull request {rec['n']}, {rec['t']}, {bd} business days since ready for review. Evidence, opens on GitHub.", f"{key}: aria {x['aria']!r}")
+        t.check(x["aria"] == f"{rec['r']} pull request {rec['n']}, {rec['t']}, {cal} calendar days since ready for review. Evidence, opens on GitHub.", f"{key}: aria {x['aria']!r}")
         rv = {"none": "no review yet", "commented": "reviewed, no decision", "changes": "changes requested", "approved": "approved, not merged"}[rec["rv"]]
         ci = {"ok": "checks passing", "fail": "checks failing", "pend": "checks running", "none": "no checks"}[rec["ci"]]
         team = (f"{', '.join(rec['tm'])} · " if rec["tm"] else "") + (f"{', '.join(rec['pd'])} · " if rec["pd"] else "")

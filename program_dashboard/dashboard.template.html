@@ -3384,9 +3384,9 @@ function attentionModel() {
     if (daysSince(x.up) > prActive) return;
     const bd = businessDaysSince(x.ra); if (bd <= prCfg.days) return;
     const d = daysSince(x.ra), esc7 = bd >= prCfg.escalate;
-    const r = {type: "pr-aging", text: `${bd} business days since ready for review (limit ${prCfg.days}${esc7 ? `, escalation at ${prCfg.escalate}` : ""})`, aria: `${x.r} pull request ${x.n}, ${shortText(x.t, 80)}, ${bd} business days since ready for review`,
+    const r = {type: "pr-aging", text: `${d} calendar days since ready for review (limit ${prCfg.days} business days${esc7 ? `, escalation at ${prCfg.escalate}` : ""})`, aria: `${x.r} pull request ${x.n}, ${shortText(x.t, 80)}, ${d} calendar days since ready for review`,
       rule: `Open pull request that has waited longer than the limit since it was marked ready for review (its creation when it never was a draft), with activity in the last ${prActive} days`,
-      value: `${bd} business days (${d} calendar days) since ${x.ra}; last activity ${x.up}`, threshold: `${prCfg.days} business days`, source: prCfg.source, conf: "Single-source", icon: esc7 ? "high" : "warn"};
+      value: `${d} calendar days (${bd} business days) since ${x.ra}; last activity ${x.up}`, threshold: `${prCfg.days} business days`, source: prCfg.source, conf: "Single-source", icon: esc7 ? "high" : "warn"};
     const key = `${x.r}#${x.n}`; addReason(key, r);
     T["pr-aging"].items.push({key, kind: "pr", title: x.t, project: sel.join(", "), status: "", team: "", sub: `${sel.join(", ")} · ${[Array.isArray(x.tm) && x.tm.length ? x.tm.join(", ") : "", Array.isArray(x.pd) && x.pd.length ? x.pd.join(", ") : ""].filter(Boolean).map(v => v + " · ").join("")}${PR_RV[x.rv] || x.rv} · ${PR_CI[x.ci] || x.ci}`, href: `https://github.com/${PRS.org}/${x.r}/pull/${x.n}`, tier: 0, impact: 1, blast: 0, slaKey: 0, age: bd, why: r});
   });
