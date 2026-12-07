@@ -9,7 +9,7 @@ The fixture is fictitious. Every pull request below is placed by the number of b
   PMN, 6 days, last activity 15 days ago (no row: inactive) | PMN, 6 days, last activity exactly 14 days ago (row: the window is 14 days) | PMN and CXCO together, 5 days (one row, whichever of the two is selected)
   CXSUP 5 days | CXWFM 9 days (escalation), checks failing, changes requested.
 Asserted: which rows, their order (waiting longest first), the row text, the hover (rule, value, limit, source), the link (to GitHub, never to Jira), the accessible label, the second line (project, review state, checks), the group and its summary chip,
-the Projects filter (a pull request that names two projects is one row), the Teams filter (the group is left out and the summary says so), a feed that could not be read (a notice, never an empty group), a feed that was not refreshed, a payload with no feed,
+the Projects filter (a pull request that names two projects is one row), the Teams filter (the team of the issue a pull request names; one naming no team is (No Team); the summary counts those left out), a feed that could not be read (a notice, never an empty group), a feed that was not refreshed, a payload with no feed,
 and a seeded defect (the limit read as "3 or more") that this check must catch.
 
     python3 pr_check.py [--live] [--only NAME]
@@ -210,13 +210,53 @@ def _(t: T):
     t.check(next(x for x in r["rows"] if x["key"] == "svc-alpha#108")["sub"].startswith("PMN · "), "the two-project row names the unselected project")
 
 
-@SUITE.test("selecting_a_team_leaves_the_group_out_and_the_summary_says_why")
+def team_keys(data, hol, teams, projects=None):
+    """The rows a Teams filter must leave: the pull requests whose issues carry one of the chosen teams; one that names no team counts as (No Team)."""
+    return [r[0] for r in oracle(data, hol, projects) if any(tm in teams for tm in (r[4]["tm"] or ["(No Team)"]))]
+
+
+@SUITE.test("the_teams_filter_keeps_the_pull_requests_whose_issue_carries_a_chosen_team")
 def _(t: T):
     url, data, hol = page()
-    team = data["epics"][0]["tm"][0] if data["epics"][0].get("tm") else "Team Alpha"
-    r = load(url, f"state.teams = new Set([{team!r}]); update();")
-    t.check(r["name"] is None and r["chip"] is None, "the group is shown while a team is selected: a pull request carries no team")
-    t.check("Pull requests are not shown while a team is selected, as they carry no team." in r["sum"], f"the summary does not say why: {r['sum']!r}")
+    for teams in (["Team Alpha"], ["Team Bravo"], ["Team Charlie"], ["Team Alpha", "Team Bravo"], ["Team Alpha", "Team Charlie"]):
+        r = load(url, f"state.teams = new Set({teams!r}); update();")
+        got, want = [x["key"] for x in r["rows"]], team_keys(data, hol, teams)
+        t.check(got == want and len(set(got)) == len(got) and want, f"{teams}: rows {got}, the recount says {want}")
+    r = load(url, "state.teams = new Set(['Team Alpha']); update();")
+    t.check("svc-bravo#104" in [x["key"] for x in r["rows"]], "a pull request whose issues carry two teams is missing under the first of them")
+    t.check(all("Team Alpha" in x["sub"] for x in r["rows"]), f"a row of another team under Team Alpha: {[x['sub'] for x in r['rows']]}")
+    r = load(url, "state.teams = new Set(['Team Bravo']); update();")
+    t.check([x["key"] for x in r["rows"]] == ["svc-bravo#104"], f"Team Bravo: {[x['key'] for x in r['rows']]}")
+    r = load(url, "state.teams = new Set(['Team Charlie']); state.projects = new Set(['CXCO']); update();")
+    t.check([x["key"] for x in r["rows"]] == team_keys(data, hol, ["Team Charlie"], {"CXCO"}) == ["svc-alpha#108"], f"Team Charlie in CXCO only: {[x['key'] for x in r['rows']]}")
+    t.check(not ctx.chrome.console_errors(), f"console error: {ctx.chrome.console_errors()[:2]}")
+
+
+@SUITE.test("a_pull_request_naming_no_team_shows_only_under_no_team_and_the_summary_counts_it_when_a_team_is_chosen")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, "state.teams = new Set(['(No Team)']); update();")
+    got, want = [x["key"] for x in r["rows"]], team_keys(data, hol, ["(No Team)"])
+    t.check(got == want and got, f"(No Team): rows {got}, the recount says {want}")
+    t.check("pull request" not in r["sum"] or "name no team" not in r["sum"], f"(No Team) chosen, yet the summary counts rows as left out: {r['sum']!r}")
+    r = load(url, "state.teams = new Set(['Team Alpha']); update();")
+    nt = [x for x in oracle(data, hol) if not x[4]["tm"]]
+    word = "pull request" if len(nt) == 1 else "pull requests"
+    t.check(f"{len(nt)} {word} of the selected release name no team and are not shown while a team is selected." in r["sum"] or f"{len(nt)} {word} of the selected release names no team" in r["sum"], f"the summary does not count the {len(nt)} left out: {r['sum']!r}")
+    r = load(url, "state.teams = new Set(['Team Nowhere']); update();")
+    t.check(r["name"] is None, f"a group is shown for a team no pull request has: {r['name']!r}")
+    r = load(url)
+    t.check("name no team" not in r["sum"] and "names no team" not in r["sum"], "the no-team count shows with no team chosen")
+
+
+@SUITE.test("a_feed_kept_from_before_teams_were_read_cannot_be_filtered_so_the_group_is_left_out_and_says_why")
+def _(t: T):
+    def old(d):
+        for x in d["prs"]["list"]:
+            x.pop("tm", None)
+    url, data, hol = page(mutate=old)
+    r = load(url, "state.teams = new Set(['Team Alpha']); update();")
+    t.check(r["name"] is None and "Pull requests are not shown while a team is selected: this build holds no team for them." in r["sum"], f"{r['name']!r} / {r['sum']!r}")
 
 
 @SUITE.test("a_feed_that_could_not_be_read_gives_a_notice_never_an_empty_group")
