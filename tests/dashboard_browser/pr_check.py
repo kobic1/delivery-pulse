@@ -9,7 +9,7 @@ The fixture is fictitious. Every pull request below is placed by the number of b
   PMN, 6 days, last activity 15 days ago (no row: inactive) | PMN, 6 days, last activity exactly 14 days ago (row: the window is 14 days) | PMN and CXCO together, 5 days (one row, whichever of the two is selected)
   CXSUP 5 days | CXWFM 9 days (escalation), checks failing, changes requested.
 Asserted: which rows, their order (waiting longest first), the row text, the hover (rule, value, limit, source), the link (to GitHub, never to Jira), the accessible label, the second line (project, review state, checks), the group and its summary chip,
-the Projects filter (a pull request that names two projects is one row), the Teams filter (the group is left out and the summary says so), a feed that could not be read (a notice, never an empty group), a feed that was not refreshed, a payload with no feed,
+the Projects filter (a pull request that names two projects is one row), the Teams filter (the Jira team of the issue the pull request names against the selected teams; a pull request with no team is not listed and the summary counts them), a feed that could not be read (a notice, never an empty group), a feed that was not refreshed, a payload with no feed,
 and a seeded defect (the limit read as "3 or more") that this check must catch.
 
     python3 pr_check.py [--live] [--only NAME]
@@ -80,12 +80,12 @@ def fixture(data, hol: set):
     return data
 
 
-def oracle(data, hol, projects=None, release="27.1"):
+def oracle(data, hol, projects=None, release="27.1", teams=None):
     """The rows the rule must give: (repo#n, business days, escalation), waiting longest first."""
     now, out = asof(data), []
     for x in data["prs"]["list"]:
         sel = [p for p in x["pj"] if projects is None or p in projects]
-        if not sel or release not in x["rl"] or (now - dt.date.fromisoformat(x["up"])).days > ACTIVE:
+        if not sel or release not in x["rl"] or (teams and not set(x["tm"]) & set(teams)) or (now - dt.date.fromisoformat(x["up"])).days > ACTIVE:
             continue
         bd = bdays(dt.date.fromisoformat(x["ra"]), now, hol)
         if bd > LIMIT:
@@ -175,7 +175,7 @@ def _(t: T):
     t.check(r["openAll"] == [] or all("Jira" not in a for a in r["openAll"]), f"the group offers an 'Open all in Jira' link for pull requests: {r['openAll']}")
     t.check("an open pull request of the example-org organisation" in r["limits"] and "more than 3 business days since it was last marked ready for review" in r["limits"]
             and "No author or reviewer is held." in r["limits"], "the Limits and Thresholds text has no definition")
-    t.check("pull request rules follow the selected release and the Projects filter (not Teams)" in r["limits"], "the Limits text does not say which filters the rule follows")
+    t.check("pull request rules follow the selected release, the Projects filter and the Teams filter (through the Jira team of the issue the pull request names)" in r["limits"], "the Limits text does not say which filters the rule follows")
 
 
 @SUITE.test("the_second_line_shows_the_team_then_the_pod_after_the_project_and_nothing_for_what_is_missing_or_an_older_payload")
@@ -210,13 +210,91 @@ def _(t: T):
     t.check(next(x for x in r["rows"] if x["key"] == "svc-alpha#108")["sub"].startswith("PMN · "), "the two-project row names the unselected project")
 
 
-@SUITE.test("selecting_a_team_leaves_the_group_out_and_the_summary_says_why")
+def no_team(data, release="27.1", projects=None):
+    """How many pull requests of the release (in the selected projects) name no team in Jira: the ones a team selection cannot place."""
+    return sum(1 for x in data["prs"]["list"] if release in x["rl"] and not x["tm"] and any(projects is None or p in projects for p in x["pj"]))
+
+
+def pick(team_names):
+    return "state.teams = new Set(%r); update();" % (list(team_names),)
+
+
+@SUITE.test("selecting_a_team_lists_only_the_pull_requests_whose_jira_team_is_that_team")
 def _(t: T):
     url, data, hol = page()
-    team = data["epics"][0]["tm"][0] if data["epics"][0].get("tm") else "Team Alpha"
-    r = load(url, f"state.teams = new Set([{team!r}]); update();")
-    t.check(r["name"] is None and r["chip"] is None, "the group is shown while a team is selected: a pull request carries no team")
-    t.check("Pull requests are not shown while a team is selected, as they carry no team." in r["sum"], f"the summary does not say why: {r['sum']!r}")
+    r = load(url, pick(["Team Alpha"]))
+    want = [w[0] for w in oracle(data, hol, teams={"Team Alpha"})]
+    keys = [x["key"] for x in r["rows"]]
+    t.check(keys == want and set(want) == {"svc-alpha#103", "svc-bravo#104", "svc-alpha#107"}, f"Team Alpha: {keys} want {want}")
+    r = load(url, pick(["Team Charlie"]))
+    keys = [x["key"] for x in r["rows"]]
+    t.check(keys == [w[0] for w in oracle(data, hol, teams={"Team Charlie"})] and set(keys) == {"svc-alpha#108", "svc-charlie#110"}, f"Team Charlie: {keys}")
+    r = load(url, pick(["Team Alpha", "Team Charlie"]))
+    t.check(sorted(x["key"] for x in r["rows"]) == sorted(w[0] for w in oracle(data, hol, teams={"Team Alpha", "Team Charlie"})), f"two teams: {[x['key'] for x in r['rows']]}")
+    r = load(url)
+    t.check(len(r["rows"]) == len(oracle(data, hol)), "no team selected must keep every row")
+    t.check("no team in Jira" not in r["sum"], "the no-team note is shown while no team is selected")
+
+
+@SUITE.test("a_pull_request_naming_several_teams_is_kept_when_any_of_them_is_selected")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, pick(["Team Bravo"]))
+    t.check([x["key"] for x in r["rows"]] == ["svc-bravo#104"], f"Team Bravo: {[x['key'] for x in r['rows']]}")
+    t.check(r["rows"][0]["sub"].count("Team Alpha, Team Bravo") == 1, f"the row hides one of its teams: {r['rows'][0]['sub']!r}")
+
+
+@SUITE.test("a_pull_request_whose_issue_has_no_team_is_not_listed_under_a_team_and_the_summary_counts_them")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, pick(["Team Alpha"]))
+    keys = [x["key"] for x in r["rows"]]
+    t.check(not {"svc-bravo#105", "svc-charlie#109", "svc-delta#113"} & set(keys), f"a pull request with no team is listed under a team: {keys}")
+    n = no_team(data)
+    t.check(n == 6, f"the fixture should hold 6 teamless pull requests of 27.1, found {n}")
+    t.check(f"{n} open pull requests of release 27.1 name no team in Jira and are not listed while a team is selected." in r["sum"], f"the summary does not count them: {r['sum']!r}")
+    t.check(f"{n} name no team in Jira" in r["limits"], f"the Limits text does not count them: {r['limits'][-500:]!r}")
+    r = load(url, "state.projects = new Set(['CXSUP']); " + pick(["Team Alpha"]))
+    t.check(r["name"] is None and "1 open pull request of release 27.1 names no team in Jira and is not listed" in r["sum"], f"one project, one teamless pull request: {r['sum']!r}")
+
+
+@SUITE.test("a_team_with_no_pull_requests_gives_no_group_and_no_rows")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, pick(["Team Nobody"]))
+    t.check(r["name"] is None and r["chip"] is None, "a group is shown for a team that no pull request names")
+    t.check("no team in Jira" in r["sum"], "the teamless count is missing")
+
+
+@SUITE.test("the_teams_filter_and_the_projects_filter_apply_together_to_pull_requests")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, "state.projects = new Set(['CXCO']); " + pick(["Team Charlie"]))
+    t.check([x["key"] for x in r["rows"]] == ["svc-alpha#108"], f"CXCO and Team Charlie: {[x['key'] for x in r['rows']]}")
+    r = load(url, "state.projects = new Set(['PMN']); " + pick(["Team Charlie"]))
+    t.check([x["key"] for x in r["rows"]] == ["svc-alpha#108"], f"PMN and Team Charlie: {[x['key'] for x in r['rows']]}")
+    r = load(url, "state.projects = new Set(['CXWFM']); " + pick(["Team Alpha"]))
+    t.check(r["rows"] == [], f"CXWFM and Team Alpha: {[x['key'] for x in r['rows']]}")
+
+
+@SUITE.test("a_team_selection_of_another_release_lists_only_that_releases_pull_requests")
+def _(t: T):
+    url, data, hol = page()
+    r = load(url, "state.release = '27.2'; " + pick(["Team Alpha"]))
+    t.check(r["rows"] == [], f"27.2 holds one teamless pull request, found {[x['key'] for x in r['rows']]}")
+    t.check("1 open pull request of release 27.2 names no team in Jira" in r["sum"], f"27.2 note: {r['sum']!r}")
+
+
+@SUITE.test("an_older_payload_without_team_fields_lists_nothing_under_a_team_and_breaks_nothing")
+def _(t: T):
+    def old(d):
+        for x in d["prs"]["list"]:
+            x.pop("tm", None); x.pop("pd", None)
+    url, data, hol = page(mutate=old)
+    r = load(url, pick(["Team Alpha"]))
+    t.check(r["rows"] == [] and not ctx.chrome.console_errors(), f"rows {[x['key'] for x in r['rows']]} errors {ctx.chrome.console_errors()[:2]}")
+    r = load(url)
+    t.check(len(r["rows"]) == len(oracle(data, hol)), "without a team selected the older payload must still list its rows")
 
 
 @SUITE.test("a_feed_that_could_not_be_read_gives_a_notice_never_an_empty_group")
@@ -300,6 +378,21 @@ def _(t: T):
     r = load(url)
     by = {x["key"]: x for x in r["rows"]}
     t.check("Team Alpha" not in by["svc-alpha#103"]["sub"], "the seeded page without teams still shows one: the check is blind")
+
+
+@SUITE.test("selftest_the_check_fails_when_the_team_is_not_compared")
+def _(t: T):
+    src = ctx.template.read_text(encoding="utf-8")
+    marker = "if (!tms.some(t => state.teams.has(t))) { prOtherTeam++; return; }"
+    if marker not in src:
+        raise kit.Skip("this template does not compare the team")
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as f:
+        f.write(src.replace(marker, ""))
+    url, data, hol = page(Path(f.name))
+    Path(f.name).unlink()
+    r = load(url, pick(["Team Charlie"]))
+    keys = {x["key"] for x in r["rows"]}
+    t.check(keys != {"svc-alpha#108", "svc-charlie#110"}, "the seeded page that keeps every teamed pull request still passes: the check is blind to the team comparison")
 
 
 if __name__ == "__main__":
