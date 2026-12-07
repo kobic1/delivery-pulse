@@ -155,7 +155,8 @@ def test_collect_returns_the_records_the_counts_and_the_activity_window():
     res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None)
     assert res["activeDays"] == 14 and res["kept"] == 1 and res["noKey"] == 1 and res["drafts"] == 1 and res["found"] == 3
     assert [r["n"] for r in res["list"]] == [1]
-    assert all("updated:>=" in c["q"] for c in fake.calls), "every search carries the activity window"
+    assert all("updated:>=" in c["q"] for c in fake.calls if " closed:>=" not in c["q"]), "every search of the open list carries the activity window"
+    assert any(" closed:>=" in c["q"] for c in fake.calls), "this week's closed pull requests are read once per key, for the weekly trend"
 
 
 def fake_jira(issues, reject=()):
@@ -353,7 +354,7 @@ def test_a_delta_read_updates_adds_and_removes_and_leaves_what_nobody_touched():
     assert sorted(by) == [2, 5], f"kept {sorted(by)}: 1 merged, 3 became a draft, 4 is older than 14 days, 2 and 5 are the fresh ones"
     assert by[2]["rv"] == "approved" and by[2]["t"] == "PMN-2 changed" and "ik" in by[2] and "rl" not in by[2], "the fresh records carry their issue keys for the release lookup"
     assert res["kept"] == 2 and res["drafts"] == 1 and res["bots"] == 2 and res["found"] == 2 + 1 + 2, "the dropped counts are those of the last full read"
-    qs = [c["q"] for c in fake.calls]
+    qs = [c["q"] for c in fake.calls if " closed:>=" not in c["q"]]
     assert all("draft:false" not in q for q in qs), "a delta read must also see a pull request that turned draft"
     assert all("updated:>=2026-11-16T06:00:00Z" in q for q in qs), "the read starts two hours before the earlier read"
     assert any(" is:open " in q for q in qs) and any(" is:closed " in q for q in qs)
@@ -374,7 +375,7 @@ def test_without_a_usable_earlier_list_or_after_24_hours_everything_is_read_agai
     fake = Fake({" PMN in:": nodes})
     res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None, previous=earlier(fullAt="2026-11-15T10:00+00:00"), now=NOW)
     assert res["mode"] == "full" and res["fullAt"] == res["at"] and res["kept"] == 3
-    assert all("draft:false" in c["q"] for c in fake.calls), "the full read is the open, non-draft search of the last 14 days"
+    assert all("draft:false" in c["q"] for c in fake.calls if " closed:>=" not in c["q"]), "the full read is the open, non-draft search of the last 14 days"
     res = P.collect(KEYS, tok="t", post=Fake({" PMN in:": nodes}), sleep=lambda s: None)
     assert res["mode"] == "full" and res["fullAt"] == res["at"]
 
@@ -382,3 +383,34 @@ def test_without_a_usable_earlier_list_or_after_24_hours_everything_is_read_agai
 def test_a_failed_delta_read_is_a_failed_read_not_an_empty_list():
     res = P.collect(KEYS, tok="t", post=Fake({}, fail=[401]), sleep=lambda s: None, previous=earlier(), now=NOW)
     assert "list" not in res and res["unavailable"] == P.PUBLIC_REASON
+
+
+def closed_node(n, created, closed, events=(), draft=False, title=None):
+    ev = [{"__typename": "IssueComment", "createdAt": t} for t in events] + [{"__typename": "ClosedEvent", "createdAt": closed}]
+    return {"number": n, "title": title or f"PMN-{n} work", "createdAt": created, "closedAt": closed, "isDraft": draft, "headRefName": "x", "bodyText": "", "author": {"__typename": "User", "login": "dev"},
+            "repository": {"name": "svc"}, "labels": {"nodes": []}, "timelineItems": {"nodes": ev}}
+
+
+def test_a_pull_request_closed_this_week_is_in_the_pipe_only_if_it_was_ready_and_active():
+    active = closed_node(1, "2026-11-20T08:00:00Z", "2026-12-02T10:00:00Z", ["2026-12-01T09:00:00Z"])
+    idle = closed_node(2, "2026-10-01T08:00:00Z", "2026-12-02T10:00:00Z")                   # nothing for two months, then closed: a clean-up
+    draft = closed_node(3, "2026-11-30T08:00:00Z", "2026-12-02T10:00:00Z", draft=True)
+    nokey = closed_node(4, "2026-11-30T08:00:00Z", "2026-12-02T10:00:00Z", title="no key")
+    got = P.reduce_closed([active, idle, draft, nokey], KEYS)
+    assert [x["pj"] for x in got] == [["PMN"]] and got[0]["ik"] == ["PMN-1"]
+    assert set(got[0]) == {"pj", "ik"}, "nothing that identifies the pull request is kept"
+
+
+def test_the_close_itself_is_not_activity():
+    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False) is False
+    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-11-25T10:00:00Z", False), ("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False) is True
+    assert P.closed_in_pipe("2026-11-30T08:00:00Z", [], "2026-12-02T10:00:00Z", True) is False
+
+
+def test_collect_reads_this_weeks_closed_pull_requests_and_survives_their_failure():
+    fake = Fake({" PMN in:": [node(1, title="PMN-1")]})
+    res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None)
+    assert res["closedWeek"] == [] and "closedWeekUnavailable" not in res
+    # a failed closed read costs the trend that week, never the list of open pull requests
+    out = P.closed_week_section("t", KEYS, __import__("datetime").datetime.now().astimezone(), post=Fake({}, fail=[500, 500, 500, 500, 500, 500, 500, 500]), sleep=lambda s: None)
+    assert out == {"closedWeekUnavailable": True}

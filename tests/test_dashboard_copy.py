@@ -100,7 +100,7 @@ def literal(block: str, key: str):
 
 
 BLOCKS = blocks()
-EXPECTED_IDS = {"cy", "bu", "eff", "ai", "trend", "ch-delivery", "ch-cycle", "ch-ai", "ch-nfr", "ch-capab", "capz", "bug", "cfb", "dep", "cap", "cx", "nfr", "attn", "page"}
+EXPECTED_IDS = {"cy", "bu", "eff", "ai", "pr", "trend", "ch-delivery", "ch-cycle", "ch-ai", "ch-nfr", "ch-capab", "capz", "bug", "cfb", "dep", "cap", "cx", "nfr", "attn", "page"}
 
 
 def test_every_disclosure_is_written_by_the_one_helper_with_a_unique_id():

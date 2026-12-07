@@ -45,6 +45,7 @@ import usage_bundle
 import ft_calendar  # noqa: E402
 import cx_priority as CXP  # noqa: E402
 import pr_aging as PRA  # noqa: E402
+import pr_history as PRH  # noqa: E402
 import importlib.util as _ilu  # noqa: E402
 _spec = _ilu.spec_from_file_location("release_planning_model", HERE.parent / "release_planning" / "model.py")
 RPM = _ilu.module_from_spec(_spec)                       # the release planning report's own pod rule (classify / pod_labels), reused rather than copied
@@ -1128,6 +1129,16 @@ def previous_prs() -> dict | None:
         return None
 
 
+def seed_history() -> dict | None:
+    """Weeks rebuilt from GitHub's timelines (pr_history_backfill.py), from the file named by PRS_HISTORY_SEED_FILE (kept in the private pipeline, never in this repository). Added only for weeks the
+    history does not hold yet. Never raises."""
+    path = os.environ.get("PRS_HISTORY_SEED_FILE", "").strip()
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8")) if path and Path(path).is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
 def collect_prs(j=None, epics=None, previous=None) -> dict:
     """The open pull requests for the Needs Attention rule (pr_aging.py), each with the releases of the issues it names (their fix versions, or their parent epic's).
     Never sinks the build: on any failure the section says why it is missing, and the page then says the pull requests were not checked instead of showing an empty list.
@@ -1139,6 +1150,8 @@ def collect_prs(j=None, epics=None, previous=None) -> dict:
         res = {"org": PRA.ORG, "at": dt.datetime.now().astimezone().isoformat(timespec="minutes"), "unavailable": PRA.PUBLIC_REASON}
     if res.get("unavailable"):
         print("warning: pull requests not read (the reason is in the log lines above; the page says only that the read failed)", flush=True)
+        if (previous or {}).get("history"):
+            res["history"] = previous["history"]      # the weekly records outlive a failed read (the export step stores them even when no list is exported)
         return res
     try:
         known = {e["k"]: e.get("fv") or [] for e in epics or []}
@@ -1151,6 +1164,14 @@ def collect_prs(j=None, epics=None, previous=None) -> dict:
             x.pop("ik", None)
         print(f"warning: pull request releases not resolved: {type(exc).__name__}: {str(exc)[:200]}", flush=True)     # the build log only
         res["releasesUnavailable"] = "the Jira release lookup failed"
+    try:
+        hist = PRH.update(PRH.merge_seed((previous or {}).get("history"), seed_history()), res)      # one record per week, kept inside the section so it travels with prs.json
+        if hist:
+            res["history"] = hist
+    except Exception as exc:
+        print(f"warning: pull request history not kept: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        if (previous or {}).get("history"):
+            res["history"] = previous["history"]
     return res
 
 
