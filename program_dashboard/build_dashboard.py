@@ -1514,6 +1514,7 @@ def main() -> int:
     had_cloud_id = bool(data.get("cloudId"))
     render(data)
     if not had_cloud_id and data.get("cloudId"):                  # keep it in the saved (git-ignored) data so offline re-renders still work
+        data.pop("areas", None); data.pop("areasProject", None)   # the private manager list is embedded in the page only, never kept in the saved payload (render adds it again each time)
         save_data(data)
     return 0
 

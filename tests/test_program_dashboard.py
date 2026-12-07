@@ -760,3 +760,21 @@ def test_an_areas_file_without_a_scope_that_names_its_project_stops_the_build(mo
     monkeypatch.setenv("DP_AREAS_FILE", str(f))
     with pytest.raises(SystemExit):
         bd.load_areas()                                                                # the default page has no Area filter
+
+
+def test_the_private_area_list_is_never_written_into_the_saved_payload(monkeypatch, restore_default_scope, tmp_path):
+    """main() saves the payload again when the render learned the cloud id; the manager list render embedded for the page must not go with it."""
+    bd = _load_with_scope(monkeypatch, "cxrec")
+    data_path = tmp_path / "program_data.json"
+    data_path.write_text("{}", encoding="utf-8")
+    saved = []
+
+    def fake_render(data):
+        data["areas"], data["areasProject"], data["cloudId"] = [{"name": "Owner", "teams": ["T"]}], "CXREC", "cloud-1"
+
+    monkeypatch.setattr(bd, "DATA_PATH", data_path)
+    monkeypatch.setattr(bd, "render", fake_render)
+    monkeypatch.setattr(bd, "save_data", lambda d: saved.append(json.dumps(d)))
+    monkeypatch.setattr(sys, "argv", ["build_dashboard.py", "--reuse"])
+    assert bd.main() == 0
+    assert len(saved) == 1 and "areas" not in saved[0] and "Owner" not in saved[0] and "cloud-1" in saved[0]

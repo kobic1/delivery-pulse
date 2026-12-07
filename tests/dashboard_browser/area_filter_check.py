@@ -42,7 +42,8 @@ def with_areas(data):
     odd = lambda t: t.lower().replace(" ", "-")                                      # "Team Alpha" typed as "team-alpha"
     areas = [{"name": "Area Owner One", "teams": [odd(mine[0]), odd(mine[1]), "Ghost Team"]},
              {"name": "Area Owner Two", "teams": [mine[2], mine[3]] + other[:1]},
-             {"name": "Area Owner Three", "teams": ["No Such Team"]}]
+             {"name": "Area Owner Three", "teams": ["No Such Team"]},
+             {"name": "Area Owner Four", "teams": [mine[0], mine[1], "Ghost Two"]}]                     # resolves to the same teams as Area Owner One
     want = {"Area Owner One": sorted(mine[:2]), "Area Owner Two": sorted(mine[2:4])}
     return {**data, "areas": areas, "areasProject": project}, project, want, other
 
@@ -121,7 +122,7 @@ def _(t: T):
     click_project(ch, project)
     rel = ch.js("document.getElementById('f-release').value")
     options = ch.js("[...document.querySelectorAll('#f-area option')].map(o => o.text)")
-    t.check(options == ["All Areas", "Area Owner One", "Area Owner Two", "Area Owner Three"], f"the options are {options}")
+    t.check(options == ["All Areas", "Area Owner One", "Area Owner Two", "Area Owner Three (no matching teams)", "Area Owner Four"], f"the options are {options}")
     for name, teams in want.items():
         pick_area(ch, name)
         t.check(selected_teams(ch) == teams, f"{name}: the Teams filter holds {selected_teams(ch)}, expected {teams} (spelling-insensitive, only the areas project's teams)")
@@ -162,9 +163,48 @@ def _(t: T):
     ch.js("document.getElementById('f-reset').click()")
     time.sleep(0.3)
     t.check(selected_teams(ch) == [] and chosen(ch) == "All Areas", f"Reset Filters leaves teams {selected_teams(ch)} and the control {chosen(ch)!r}")
-    pick_area(ch, "Area Owner Three")                                                        # none of its teams exist in the project: nothing is selected, the control stays on All Areas
-    t.check(selected_teams(ch) == [] and chosen(ch) == "All Areas", "an area with no team in the project selected something")
+    click_project(ch, project)                                                               # Reset Filters showed All Projects again, which hides the control
+    pick_area(ch, "Area Owner One")                                                          # an area with no team in the project cannot be chosen: its option is disabled and the selection is left alone
+    off = ch.js("[...document.querySelectorAll('#f-area option')].filter(o => o.disabled).map(o => o.text)")
+    t.check(off == ["Area Owner Three (no matching teams)"], f"the disabled options are {off}")
+    pick_area(ch, "Area Owner Three")
+    t.check(selected_teams(ch) == want["Area Owner One"] and chosen(ch) == "Area Owner One", f"choosing an area with no team changed the selection: {selected_teams(ch)}, {chosen(ch)!r}")
     t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
+
+
+@SUITE.test("two_areas_with_the_same_teams_keep_the_one_chosen")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    ch = open_page(data, "area_dup")
+    click_project(ch, project)
+    pick_area(ch, "Area Owner Four")
+    t.check(chosen(ch) == "Area Owner Four" and selected_teams(ch) == want["Area Owner One"], f"the chosen area shows as {chosen(ch)!r}")
+    pick_area(ch, "Area Owner One")
+    t.check(chosen(ch) == "Area Owner One", f"the chosen area shows as {chosen(ch)!r}")
+    ch.goto(ch.js("location.href"))                                                          # a link carries only the teams: the first area with them is shown
+    t.check(kit.wait_ready(ch), "the page did not draw from the link")
+    time.sleep(0.4)
+    t.check(chosen(ch) == "Area Owner One", f"a link opened on {chosen(ch)!r}")
+    t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
+
+
+@SUITE.test("a_team_with_only_bugs_and_a_team_first_seen_after_a_refresh_are_found")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    bug = next(b for b in data["bugs"] if b["p"] == project)
+    data["areas"] = data["areas"] + [{"name": "Area Owner Five", "teams": ["Bug Only Team", "Late Team"]}]
+    data["bugs"] = [dict(bug, tm="Bug Only Team", k="ZZ-1")] + data["bugs"]
+    ch = open_page(data, "area_bug")
+    click_project(ch, project)
+    pick_area(ch, "Area Owner Five")
+    teams_now, hover = ch.js("[...state.teams]"), ch.js("document.getElementById('f-area').title")
+    t.check("Bug Only Team" in teams_now, f"a team that has only bugs was not found: {teams_now}")
+    t.check("Late Team" in hover, f"the team not yet in the data is not named as missing: {hover!r}")
+    ch.js(f"DATA.epics.push({{k: 'ZZ-2', p: {project!r}, t: 'late', s: 'In Progress', fv: [DATA.current], c: 'Committed', tm: ['Late Team'], ai: false, m: null, rd: null, cr: '2026-01-01', cat: null}}); update();")   # what Refresh does: epics added in place
+    time.sleep(0.4)
+    pick_area(ch, "Area Owner Five")
+    after = sorted(ch.js("[...state.teams]"))
+    t.check(after == ["Bug Only Team", "Late Team"], f"after epics are added in place the teams are {after}")
 
 
 @SUITE.test("a_link_with_the_teams_opens_on_the_area")

@@ -1059,18 +1059,31 @@ DATA.bugs.forEach(b => { if (b.tm) KNOWN_TEAMS.add(b.tm); });
 // (the project whose selection shows the filter) are absent in a build that has none: the control then never appears. Choosing an area selects its teams in the Teams filter; the area shown is always derived
 // from the teams selected (the same set of teams = that area), so there is no second state to keep in step, the link already carries it (t=), and Reset Filters clears it.
 const teamKey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");          // "PandA-Auto" finds "PandA- Auto", "CTI_Sunshine" finds "CTI Sunshine"
-const AREAS = (() => {
+let areasMemo = null;
+function areasNow() {                                                          // each area with the teams the areas project has (found) and the ones it has not (missing); read again when a Refresh adds epics or bugs
   if (!Array.isArray(DATA.areas) || !DATA.areas.length) return [];
-  const seen = new Map();                                                       // the teams of the areas project, by spelling-insensitive key (the names Jira has, not the ones a list was typed with)
-  DATA.epics.filter(e => !DATA.areasProject || e.p === DATA.areasProject).forEach(e => (e.tm || []).forEach(t => { const k = teamKey(t); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(t); }));
-  return DATA.areas.map(a => {
+  const sig = DATA.epics.length + ":" + DATA.bugs.length;
+  if (areasMemo && areasMemo.sig === sig) return areasMemo.list;
+  const seen = new Map();                                                       // the teams of the areas project (an epic's team, or a bug's: the Teams menu lists both), by spelling-insensitive key
+  const add = t => { const k = teamKey(t); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(t); };
+  DATA.epics.filter(e => !DATA.areasProject || e.p === DATA.areasProject).forEach(e => (e.tm || []).forEach(add));
+  DATA.bugs.filter(b => b.tm && (!DATA.areasProject || b.p === DATA.areasProject)).forEach(b => add(b.tm));
+  const list = DATA.areas.map(a => {
     const found = [], missing = [];
     a.teams.forEach(t => { const hit = seen.get(teamKey(t)); hit ? hit.forEach(x => { if (!found.includes(x)) found.push(x); }) : missing.push(t); });
     return {name: a.name, teams: a.teams, found, missing};
   });
-})();
+  areasMemo = {sig, list};
+  return list;
+}
+const hasAreas = () => Array.isArray(DATA.areas) && DATA.areas.length > 0;
 const sameTeams = (set, list) => set.size === list.length && list.every(t => set.has(t));
-const areaNow = () => state.teams.size ? AREAS.find(a => a.found.length && sameTeams(state.teams, a.found)) || null : null;
+let areaPick = "";                                                              // the area the reader chose last: two areas can resolve to the same teams, and the chosen one keeps its name while its teams are still the selection
+const areaNow = () => {
+  if (!state.teams.size) return null;
+  const all = areasNow(), fits = all.filter(a => a.found.length && sameTeams(state.teams, a.found));
+  return fits.find(a => a.name === areaPick) || fits[0] || null;
+};
 
 // ---------------------------------------------------------------- state (kept in the URL when opened as a file, in browser storage in the viewer)
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
@@ -4461,11 +4474,13 @@ function buildFilters() {
     const n = dcState(); announce(n.all ? "Showing every delivery cycle in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles" : `Showing ${dcWord(n)} in the Delivery chart, the Cycles section, the NFRs section and the Epics Delivered and Forecast Epics tiles`);
   };
   document.getElementById("f-ax").onchange = e => { state.ax = e.target.value; update({hold: holdSel(e.target)}); };
-  document.getElementById("f-area").onchange = e => {              // an area selects its teams (none: all teams); a spelling the list has and Jira has not is left out and said so in the hover
-    const a = AREAS.find(x => x.name === e.target.value);
-    state.teams = new Set(a ? a.found : []); update({hold: holdSel(e.target)});
-    announce(a ? `Area ${a.name}: ${nn(a.found.length, "team", "teams")} selected` : "All teams");
+  document.getElementById("f-area").onchange = e => {              // an area selects its teams (none: all teams); a team the list has and Jira has not is left out and said so in the hover and the live region
+    const a = areasNow().find(x => x.name === e.target.value);
+    if (a && !a.found.length) { syncControls(); return; }                          // its option is disabled; nothing to select: the control goes back to what is selected
+    areaPick = a ? a.name : ""; state.teams = new Set(a ? a.found : []); update({hold: holdSel(e.target)});
+    announce(a ? `Area ${a.name}: ${nn(a.found.length, "team", "teams")} selected${a.missing.length ? `; not found in ${DATA.areasProject}: ${a.missing.join(", ")}` : ""}` : "All teams");
   };
+
   const bp = document.getElementById("f-bpri");
   bp.innerHTML = PRI_ALL.map(k => `<label class="chip"><input type="checkbox" value="${k}"> ${k}</label>`).join("");
   bp.onchange = e => { e.target.checked ? state.bugPri.add(e.target.value) : state.bugPri.delete(e.target.value); update({hold: holdSel(e.target)}); };
@@ -4600,12 +4615,12 @@ function syncControls() {
     note.textContent = !d.win ? "" : !d.has2 ? "No Cycle 2: the release ends by W6" : ""; note.hidden = !note.textContent; }      // the bar stays as tall as it was whichever cycle is selected: only the missing-Cycle-2 case adds a line
   syncProductUi();
   { const g = document.getElementById("g-area"), fa = document.getElementById("f-area");           // the Area filter: only in a build that has areas, only while the areas project is one of those selected (not in a product view)
-    const show = AREAS.length > 0 && PRODUCT === "cxone" && state.projects.has(DATA.areasProject) && state.projects.size < projectsAll.length;
+    const show = hasAreas() && PRODUCT === "cxone" && state.projects.has(DATA.areasProject) && state.projects.size < projectsAll.length;
     g.hidden = !show;
-    if (AREAS.length) {
-      const cur = areaNow(), custom = state.teams.size > 0 && !cur;
-      fa.innerHTML = `<option value="">All Areas</option>` + AREAS.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("") + (custom ? `<option value="" disabled>Custom teams</option>` : "");
-      fa.selectedIndex = cur ? AREAS.indexOf(cur) + 1 : custom ? AREAS.length + 1 : 0;
+    if (hasAreas()) {
+      const all = areasNow(), cur = areaNow(), custom = state.teams.size > 0 && !cur;
+      fa.innerHTML = `<option value="">All Areas</option>` + all.map(a => a.found.length ? `<option value="${esc(a.name)}">${esc(a.name)}</option>` : `<option value="${esc(a.name)}" disabled>${esc(a.name)} (no matching teams)</option>`).join("") + (custom ? `<option value="" disabled>Custom teams</option>` : "");
+      fa.selectedIndex = cur ? all.indexOf(cur) + 1 : custom ? all.length + 1 : 0;
       g.classList.toggle("changed", !!cur || custom);
       fa.title = cur ? `${cur.name}: ${cur.found.join(", ")}${cur.missing.length ? `. Not found in ${DATA.areasProject}, so not selected: ${cur.missing.join(", ")}` : ""}` : "";
     }
