@@ -21,6 +21,3 @@ program_dashboard/build/
 
 # a leftover local configuration of the removed pods pull stays out of the repository
 program_dashboard/cycles.config.json
-
-# Coaching open-bugs email build output (internal figures -- never commit)
-coaching_bugs/build/
