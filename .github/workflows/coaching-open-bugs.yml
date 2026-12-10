@@ -1,0 +1,75 @@
+name: Coaching Open Bugs Email
+
+# Monday to Friday email: Coaching (CXCO) open bugs split into Accessibility, Lyra and Functional.
+# Runs entirely on GitHub Actions (nothing depends on a laptop). No LLM is involved, so a send costs no tokens.
+# Recipients: EMAIL_SUBSCRIPTIONS variable -> dashboards.coaching_open_bugs.to / .cc  (the repo is public, no address in git).
+#
+# Two cron slots, both off the top of the hour (GitHub drops :00 slots and runs scheduled jobs late):
+#   03:25 UTC  main slot
+#   08:25 UTC  catch-up: skipped when today's main slot already succeeded, so a dropped slot never means a missed day
+# workflow_dispatch: audience=test-only sends only to the address typed in 'test_to' (default, safest).
+
+on:
+  schedule:
+    - cron: '25 3 * * 1-5'
+    - cron: '25 8 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      audience:
+        type: choice
+        default: test-only
+        options: [test-only, subscribers, build-only]
+      test_to:
+        description: 'Recipient(s) for audience=test-only, semicolon-separated'
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: coaching-open-bugs
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Catch-up gate
+        id: gate
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          # The 08:25 catch-up only sends when no earlier scheduled run succeeded today (UTC).
+          if [ "$CRON" = "25 8 * * 1-5" ]; then
+            TODAY=$(date -u +%F)
+            DONE=$(gh api "repos/${{ github.repository }}/actions/workflows/coaching-open-bugs.yml/runs?event=schedule&status=success&created=${TODAY}&per_page=50" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }})] | length')
+            echo "earlier successful scheduled runs today: $DONE"
+            if [ "$DONE" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.skip != 'true'
+      - uses: actions/setup-python@v6
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          python-version: '3.11'
+      - name: Build and send
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          POWER_AUTOMATE_EMAIL_URL: ${{ secrets.POWER_AUTOMATE_EMAIL_URL }}
+          EMAIL_SUBSCRIPTIONS: ${{ vars.EMAIL_SUBSCRIPTIONS }}
+          COACHING_LYRA_REPORTERS: ${{ vars.COACHING_LYRA_REPORTERS }}
+          COACHING_BUGS_GREETING: ${{ vars.COACHING_BUGS_GREETING }}
+          IN_AUDIENCE: ${{ github.event.inputs.audience }}
+          IN_TO: ${{ github.event.inputs.test_to }}
+        run: |
+          case "${IN_AUDIENCE:-subscribers}" in
+            test-only)  python coaching_bugs/send_open_bugs.py --audience test --to "$IN_TO" ;;
+            build-only) python coaching_bugs/send_open_bugs.py --audience none ;;
+            *)          python coaching_bugs/send_open_bugs.py --audience subscribers ;;
+          esac
