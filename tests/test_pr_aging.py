@@ -155,8 +155,8 @@ def test_collect_returns_the_records_the_counts_and_the_activity_window():
     res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None)
     assert res["activeDays"] == 14 and res["kept"] == 1 and res["noKey"] == 1 and res["drafts"] == 1 and res["found"] == 3
     assert [r["n"] for r in res["list"]] == [1]
-    assert all("updated:>=" in c["q"] for c in fake.calls if " closed:>=" not in c["q"]), "every search of the open list carries the activity window"
-    assert any(" closed:>=" in c["q"] for c in fake.calls), "this week's closed pull requests are read once per key, for the weekly trend"
+    assert all("updated:>=" in c["q"] for c in fake.calls if " closed:" not in c["q"]), "every search of the open list carries the activity window"
+    assert any(" closed:" in c["q"] for c in fake.calls), "this week's closed pull requests are read once per key, for the weekly trend"
 
 
 def fake_jira(issues, reject=()):
@@ -354,7 +354,7 @@ def test_a_delta_read_updates_adds_and_removes_and_leaves_what_nobody_touched():
     assert sorted(by) == [2, 5], f"kept {sorted(by)}: 1 merged, 3 became a draft, 4 is older than 14 days, 2 and 5 are the fresh ones"
     assert by[2]["rv"] == "approved" and by[2]["t"] == "PMN-2 changed" and "ik" in by[2] and "rl" not in by[2], "the fresh records carry their issue keys for the release lookup"
     assert res["kept"] == 2 and res["drafts"] == 1 and res["bots"] == 2 and res["found"] == 2 + 1 + 2, "the dropped counts are those of the last full read"
-    qs = [c["q"] for c in fake.calls if " closed:>=" not in c["q"]]
+    qs = [c["q"] for c in fake.calls if " closed:" not in c["q"]]
     assert all("draft:false" not in q for q in qs), "a delta read must also see a pull request that turned draft"
     assert all("updated:>=2026-11-16T06:00:00Z" in q for q in qs), "the read starts two hours before the earlier read"
     assert any(" is:open " in q for q in qs) and any(" is:closed " in q for q in qs)
@@ -375,7 +375,7 @@ def test_without_a_usable_earlier_list_or_after_24_hours_everything_is_read_agai
     fake = Fake({" PMN in:": nodes})
     res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None, previous=earlier(fullAt="2026-11-15T10:00+00:00"), now=NOW)
     assert res["mode"] == "full" and res["fullAt"] == res["at"] and res["kept"] == 3
-    assert all("draft:false" in c["q"] for c in fake.calls if " closed:>=" not in c["q"]), "the full read is the open, non-draft search of the last 14 days"
+    assert all("draft:false" in c["q"] for c in fake.calls if " closed:" not in c["q"]), "the full read is the open, non-draft search of the last 14 days"
     res = P.collect(KEYS, tok="t", post=Fake({" PMN in:": nodes}), sleep=lambda s: None)
     assert res["mode"] == "full" and res["fullAt"] == res["at"]
 
@@ -413,4 +413,38 @@ def test_collect_reads_this_weeks_closed_pull_requests_and_survives_their_failur
     assert res["closedWeek"] == [] and "closedWeekUnavailable" not in res
     # a failed closed read costs the trend that week, never the list of open pull requests
     out = P.closed_week_section("t", KEYS, __import__("datetime").datetime.now().astimezone(), post=Fake({}, fail=[500, 500, 500, 500, 500, 500, 500, 500]), sleep=lambda s: None)
+    assert out == {"closedWeekUnavailable": True}
+
+
+def _closed_probe_post(per_day, make):
+    """GitHub for closed searches: a window of d days reports per_day * d results (the cap is 1,000); a full read returns what `make(lo, hi)` gives."""
+    def post(req, timeout=0):
+        v = json.loads(req.data)["variables"]
+        lo, hi = [__import__("datetime").date.fromisoformat(x) for x in v["q"].split("closed:")[1].split(" ")[0].split("..")]
+        days = (hi - lo).days + 1
+        nodes = make(lo, hi)
+        issue_count = per_day * days if v["n"] == 1 else len(nodes) if per_day * days <= P.SEARCH_CAP else per_day * days
+        data = {"rateLimit": {"cost": 1, "remaining": 4000, "resetAt": "x"},
+                "search": {"issueCount": issue_count, "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [] if v["n"] == 1 else nodes}}
+        return io.BytesIO(json.dumps({"data": data}).encode())
+    return post
+
+
+def test_a_closed_search_over_the_cap_is_split_by_closing_date_never_refused():
+    import datetime as dt
+    today = dt.datetime.now(P.IL).date()
+    since = today - dt.timedelta(days=6)
+    def make(lo, hi):                                                      # one closed pull request per window, numbered by its first day, closed inside the week
+        d = max(lo, since)
+        return [closed_node(d.toordinal(), "2026-11-20T08:00:00Z", d.isoformat() + "T10:00:00Z")]
+    post = _closed_probe_post(per_day=150, make=make)                      # 8 days at 150 a day is 1,200: over the cap as one search
+    got = P.fetch_closed_week("t", ["PMN"], since, post=post, sleep=lambda s: None)
+    assert len(got) >= 2, "the week was read as one search, or only part of it"
+
+
+def test_one_day_with_more_than_the_cap_is_an_error_not_a_short_week():
+    import datetime as dt
+    since = dt.datetime.now(P.IL).date() - dt.timedelta(days=6)
+    post = _closed_probe_post(per_day=1200, make=lambda lo, hi: [closed_node(1, "2026-11-20T08:00:00Z", "2026-12-02T10:00:00Z")])
+    out = P.closed_week_section("t", ["PMN"], dt.datetime.now().astimezone(), post=post, sleep=lambda s: None)
     assert out == {"closedWeekUnavailable": True}
