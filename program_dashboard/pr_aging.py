@@ -234,18 +234,26 @@ def reduce_closed(nodes: list, keys) -> list:
 
 
 def fetch_closed_week(tok: str, keys, since_day: dt.date, org: str = ORG, post=None, sleep=time.sleep) -> list:
-    """The pull requests that mention one of the keys and were closed or merged from this day (Israel time; one day earlier in the search, which counts in UTC, and trimmed after) on, one search per key.
+    """The pull requests that mention one of the keys and were closed or merged from this day (Israel time; one day earlier in the search, which counts in UTC, and trimmed after) on, one search per key (split by closing date when GitHub reports more than its 1,000-result cap).
     The caller passes the first day of the last 7 days, so a build early in the week sees a whole week of closed pull requests, like the Monday-to-Sunday weeks of the history."""
     global QUERY
     seen, saved = {}, QUERY
     QUERY = CLOSED_QUERY
+    def window(base: str, lo: dt.date, hi: dt.date) -> list:
+        """One search of the pull requests closed from `lo` to `hi`: a window GitHub reports over the 1,000 cap is split in two by closing date, never cut. One day over the cap, or a count that differs from what arrived, is an error."""
+        q = f"{base} closed:{lo.isoformat()}..{hi.isoformat()} sort:created-asc"
+        total = gql(tok, {"q": q, "after": None, "n": 1}, post, sleep)["search"]["issueCount"]
+        if total <= SEARCH_CAP or lo >= hi:
+            nodes, found = search_all(tok, q, sleep, post)
+            if len(nodes) != found or found > SEARCH_CAP:
+                raise PrFeedError(f"GitHub reports {found} closed pull requests for one search, {len(nodes)} were received")
+            return nodes
+        mid = lo + dt.timedelta(days=(hi - lo).days // 2)
+        return window(base, lo, mid) + window(base, mid + dt.timedelta(days=1), hi)
     try:
         for k in keys:
-            q = f"org:{org} is:pr is:closed closed:>={(since_day - dt.timedelta(days=1)).isoformat()} {k} in:title,body sort:created-asc"
-            nodes, found = search_all(tok, q, sleep, post)
-            if len(nodes) != found or found >= SEARCH_CAP:
-                raise PrFeedError(f"GitHub reports {found} closed pull requests for one search, {len(nodes)} were received")
-            for n in nodes:
+            base = f"org:{org} is:pr is:closed {k} in:title,body"
+            for n in window(base, since_day - dt.timedelta(days=1), dt.datetime.now(IL).date() + dt.timedelta(days=1)):
                 if n.get("closedAt") and day_il(n["closedAt"]) >= since_day.isoformat():
                     seen[(n["repository"]["name"], n["number"])] = n
     finally:
