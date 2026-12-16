@@ -1496,7 +1496,7 @@ const chartWidth = (el, min) => Math.max(min, Math.floor(el.clientWidth) || min)
 // target scope + not in the target scope = all epics in the release under the filters.
 function scopeRecon(rel = state.release) {
   const TB = targetBase(rel), all = scopeOf(rel), stretch = all.filter(e => commitOf(e) === "Stretch"), added = TB.tgt.length - TB.nIn, N = all.length - TB.nIn, other = N - stretch.length - added;
-  const wasClause = !TB.pre && TB.win ? `NOT (fixVersion WAS ${q(rel)} ON ${q(iso(TB.w1))})` : null;
+  const wasClause = !TB.pre && TB.win ? `NOT (fixVersion WAS ${q(rel)} ON ${q(eod(TB.w1))})` : null;
   const part = (n, text, href, tip) => n ? tlink(n, href, `${nn(n, "epic", "epics")}: ${tip}`) + " " + text : `0 ${text}`;
   const otherKeys = other > 0 ? all.filter(e => !TARGET_COMMIT.includes(commitOf(e)) && commitOf(e) !== "Stretch").map(e => e.k) : [];
   const notIn = N ? jira({commit: new Set(COMMIT), extra: wasClause ? `(cf[10094] = Stretch OR (${wasClause}))` : "cf[10094] = Stretch"}) : null;
@@ -1511,7 +1511,7 @@ function renderKpis() {
   const defLabel = "EDCT days", small = c.aiDone < MIN_N, rel = esc(state.release), host = document.getElementById("an-kpis");
   // Where the epics of the release stand: one bar, split into Done, In-Progress and Not Started. Each part opens its epics in Jira.
   const TB = targetBase(state.release), tc = counts(TB.members), RC = scopeRecon(), delivered = doneScope(state.release).filter(e => cls(e.s) === "done").length;
-  const tj = kind => jira({release: state.release, commit: new Set(TARGET_COMMIT), kind, ...(!TB.pre && TB.win ? {wasOn: {release: state.release, date: iso(TB.w1)}} : {})});      // the same basis as the Forecast Epics link
+  const tj = kind => jira({release: state.release, commit: new Set(TARGET_COMMIT), kind, ...(!TB.pre && TB.win ? {wasOn: {release: state.release, date: eod(TB.w1)}} : {})});      // the same basis as the Forecast Epics link
   const parts = [["done", "Done", tc.done, "#025AFB"], ["flight", "In-Progress", tc.flight, "#3694FC"], ["notStarted", "Not Started", tc.notStarted, "#E3E0D8"]];
   if (tc.other) parts.push(["other", "Other Status", tc.other, "#8A8F98"]);
   if (TB.left) parts.push(["left", "Removed", TB.left, "#C9CCD3"]);                // in the scope on W1 and since moved to another release
@@ -1603,8 +1603,9 @@ const isRunning = rel => isProv(rel) && !["", "Not Started", "Closed"].includes(
 // The single source of the target scope: the Committed + Not Set epics that were in the release on the first day of W1 (before W1, the target so far).
 // The Forecast Epics tile, the burnup scope, its label, tooltip, subtitle and caption, and the even-pace reference all read this one value.
 // Was the epic in the release on that day? By the stretches of time it was in it (iv: it left and came back), else by the date it joined (ad). The last join date alone would count an epic that was there
-// on W1, left and came back as added after W1. Any time on the day counts, which is how Jira's WAS ... ON answers (an epic that left on W1's day was in on it).
-const inReleaseOn = (e, rel, day, fallback) => e.iv && e.iv[rel] ? e.iv[rel].some(([a, b]) => utc(a) <= day && (b == null || utc(b) >= day)) : utc((e.ad && e.ad[rel]) || fallback) <= day;
+// on W1, left and came back as added after W1. The scope is the state at the end of W1's day: an epic moved out during that day (the W1 clean-up) was not in it.
+const eod = d => `${iso(d)} 23:59`;                         // the end of that day, for Jira's WAS ... ON: a bare date also matches an epic that was moved out during the day
+const inReleaseOn = (e, rel, day, fallback) => e.iv && e.iv[rel] ? e.iv[rel].some(([a, b]) => utc(a) <= day && (b == null || utc(b) > day)) : utc((e.ad && e.ad[rel]) || fallback) <= day;
 function targetBase(rel = state.release) {
   const win = PRODUCT === "cxone" ? DATA.windows && DATA.windows[rel] : null, tgt = targetOf(rel);          // a product adds epics to a release as they are planned or finish, so it has no W1 scope: its target is the scope today
   const w1 = win ? utc(win[0]) + 7 * DAY : null, base = win ? tgt.filter(e => inReleaseOn(e, rel, w1, win[0])) : tgt;
@@ -1613,13 +1614,13 @@ function targetBase(rel = state.release) {
   // read failed (w1leftFailed) keeps the old, smaller number and says so in the tooltip.
   const leftRows = win && !pre && DATA.w1left && Array.isArray(DATA.w1left[rel]) ? DATA.w1left[rel] : [], leftUnknown = !!win && !pre && !!DATA.w1left && (!Array.isArray(DATA.w1left[rel]) || (DATA.w1leftFailed || []).includes(rel));      // an older payload without the section says nothing
   const left = leftRows.filter(e => base_(e) && TARGET_COMMIT.includes(commitOf(e))).length, N = nIn + left;
-  const inW1 = !win || pre ? null : `project in (${pkeys(state.projects)}) AND issuetype = Epic AND status != Removed AND fixVersion WAS ${q(rel)} ON ${q(iso(w1))}${teamClause(state.teams)}${commitClause(new Set(TARGET_COMMIT))}`;      // every epic in the release on W1: still in it or moved out
-  const hrefIn = pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: iso(w1)}});
+  const inW1 = !win || pre ? null : `project in (${pkeys(state.projects)}) AND issuetype = Epic AND status != Removed AND fixVersion WAS ${q(rel)} ON ${q(eod(w1))}${teamClause(state.teams)}${commitClause(new Set(TARGET_COMMIT))}`;      // every epic in the release on W1: still in it or moved out
+  const hrefIn = pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: eod(w1)}});
   const TB = {rel, win, w1, pre, N, nIn, left, leftUnknown, today: tgt.length, added: tgt.length - nIn, tgt, members: base, hrefIn,
     href: left && inW1 && state.projects.size ? href(inW1) : hrefIn,
     hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND NOT fixVersion = ${q(rel)}`) : null,
     hrefToday: jira({release: rel, commit: new Set(TARGET_COMMIT)}),
-    hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(iso(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
+    hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(eod(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
     tip: !win ? `${nn(tgt.length, "target epic", "target epics")} in ${rel}\nCommitted or Not Set.` : pre ? `${nn(N, "target epic", "target epics")} so far in ${rel}; W1 starts ${shortDate(w1)}\nCommitted or Not Set.`
       : `${nn(N, "target epic", "target epics")} in ${rel} on ${shortDate(w1)}, the first day of W1\nCommitted or Not Set. ${tgt.length.toLocaleString("en-US")} ${tgt.length === 1 ? "is" : "are"} in the target today.`};
   if (left) TB.tip += `\nThe scope does not shrink: ${nn(left, "epic", "epics")} moved to another release after W1 still ${left === 1 ? "counts" : "count"}.`;
@@ -2251,7 +2252,7 @@ const isNfrEpic = e => !!e.nf || NFR_CATEGORIES.includes(e.cat);
 function nfrRelease(r) {
   const prov = isProv(r);
   if (prov) { const t = nfrTargetShare(isNfrEpic, r), TB = targetBase(r), o = {release: r, commit: new Set(["Committed"]), extra: NFR_Q};
-    if (!TB.pre && TB.win) o.wasOn = {release: r, date: iso(TB.w1)};
+    if (!TB.pre && TB.win) o.wasOn = {release: r, date: eod(TB.w1)};
     return {r, prov, label: "NFR Committed / Target Scope", defn: "Target scope basis", X: t.X, D: t.D, xHref: t.X ? jira(o) : null, dHref: TB.href, basisTip: `Committed NFR epics over the target scope${TB.pre || !TB.win ? " so far" : ` on ${shortDate(TB.w1)}, the first day of W1`}`}; }
   const RB = releaseBar(r), done = RB.TB.tgt.filter(e => cls(e.s) === "done"), X = done.filter(isNfrEpic);
   return {r, prov, label: "NFR Done / Done", defn: "Done basis", X: X.length, D: done.length, xHref: X.length ? jira({release: r, commit: new Set(TARGET_COMMIT), kind: "done", extra: NFR_Q}) : null, dHref: RB.doneHref, basisTip: "NFR epics Done over Done target epics"};
@@ -3783,7 +3784,7 @@ function nfrTargetShare(isNfr, rel = state.release, cyc = null) {
   const TB = targetBase(rel), mem = cyc ? TB.members.filter(cyc.has) : TB.members, X = mem.filter(e => isNfr(e) && e.c === "Committed"), D = mem.length;     // the numerator is the NFR epics that are Committed, the denominator the whole target scope (one cycle: the part planned in it)
   const CQ = cyc ? ` AND ${cyc.q}` : "";
   const o = {release: rel, commit: new Set(["Committed"]), extra: NFR_Q + CQ};
-  if (!TB.pre && TB.win) o.wasOn = {release: rel, date: iso(TB.w1)};          // the same basis as the Forecast Epics link
+  if (!TB.pre && TB.win) o.wasOn = {release: rel, date: eod(TB.w1)};          // the same basis as the Forecast Epics link
   const dh = cyc ? jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: o.wasOn, extra: cyc.q}) : TB.hrefIn;      // the members still in the release: the epics moved out are not classified here
   const den = D ? tlink(D.toLocaleString("en-US"), dh, cyc ? `${nn(D, "target epic", "target epics")} planned in ${cyc.name}` : `${nn(D, "target epic", "target epics")} in ${rel}${TB.pre || !TB.win ? " so far" : ` on ${shortDate(TB.w1)}, the first day of W1, still in it`}\nCommitted or Not Set.`) : "0";
   const xl = X.length ? tlink(X.length.toLocaleString("en-US"), jira(o), `${nn(X.length, "Committed NFR epic", "Committed NFR epics")} in the target scope\nIn ${rel}${TB.pre || !TB.win ? " so far" : ` on ${iso(TB.w1)}, the first day of W1`}; same basis as Forecast Epics.`) : "0";

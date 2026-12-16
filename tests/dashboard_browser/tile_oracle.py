@@ -860,7 +860,7 @@ def check_delivery(res: dict, data: dict, universe: list, tag: str, plain: bool 
             if R.pre:
                 if m:
                     p.append(f"{tag} {what}: a 'was in the release' clause before W1 starts: {m.group(0)}")
-            elif not m or m.group(2) != R.w1.isoformat() or m.group(1) != R.rel:
+            elif not m or m.group(2) != R.w1.isoformat() + " 23:59" or m.group(1) != R.rel:
                 p.append(f"{tag} {what}: the history clause is {m.group(0) if m else None}, expected the release on {R.w1}")
 
     done_keys, tgt_keys = {e["k"] for e in R.done}, {e["k"] for e in R.tgt}
@@ -913,7 +913,7 @@ def check_delivery(res: dict, data: dict, universe: list, tag: str, plain: bool 
                     p.append(f"{tag} Forecast Epics '+K since W1' link prints {al['text']!r}, expected {'+' + format(R.added, ',') + ' since W1'!r}")
                 j = jql_of(al["href"] or "") or ""
                 m = re.search(r'AND NOT \(fixVersion WAS "([^"]*)" ON "([^"]*)"\)', j)
-                if not m or m.group(1) != R.rel or m.group(2) != R.w1.isoformat():
+                if not m or m.group(1) != R.rel or m.group(2) != R.w1.isoformat() + " 23:59":
                     p.append(f"{tag} Forecast Epics '+K since W1' link: the history clause is {m.group(0) if m else None}, expected NOT (fixVersion WAS {R.rel} ON {R.w1})")
                 if al["tip"] != T["added"]:
                     p.append(f"{tag} Forecast Epics '+K since W1' hover is {al['tip']!r}, expected {T['added']!r}")
