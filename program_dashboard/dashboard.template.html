@@ -2523,7 +2523,8 @@ function renderBugs() {
       ["Open", `a bug is open while its status is not Done, Ready for Deploy, Closed, Resolved or Removed. Validation counts as open.`],
       ["Closed", `a bug counts as closed in the week of its Closed date, the Jira field Closed: verification passed. A bug that was resolved without it is not counted as closed, and the resolution date is not used in its place. The status must also be Done, Ready for Deploy, Closed, Resolved or Removed.`],
       ["Open at a week end", `created before that week end, and either open today or closed on or after it. A bug with a closed status and no Closed date is left out of the line.`],
-      ["Weeks", `the last ${WEEKS}, starting Monday. A dashed bar is the running week.`]
+      ["Weeks", `the last ${WEEKS}, starting Monday. A dashed bar is the running week.`],
+      ["Release marks", `a dashed vertical line with a release name above it is the last day of that release: the release date of its Jira version, as on the release calendar. Only releases that ended inside the weeks shown get one.`]
     ],
     left: `${{no: "Accessibility bugs are excluded, as in the weekly email.", all: "Accessibility bugs are included.", yes: "Only accessibility bugs are counted."}[state.ax]} ${bugNoDateNote()}`,
     know: `Follows Projects and Teams. The Release filter does not apply. The Priority and CFB filters below apply here only. Links use Jira's own dates, so a bug at the edge of a day can differ by one.`,
@@ -2555,10 +2556,16 @@ function renderBugs() {
   if (!bugs.length) { clear(); el.innerHTML = `<div class="empty">${whyEmpty("bugs")}</div>`; renderBugTable(open); return; }
   const pl = 44, pr = 74, Wb = chartWidth(el, series.length * 40 + pl + pr), pw = Wb - pl - pr, slot = pw / series.length, bw = Math.min(18, (slot - 6) / 2), every = Math.max(1, Math.ceil(78 / slot));   // at least 40px per week: a narrow card scrolls the chart sideways instead of squeezing the bar labels
   const pk = series.reduce((a, b) => b.open > a.open ? b : a), lastS = series[series.length - 1];
+  // the last day of each release inside the weeks shown (its Jira version window, DATA.windows), as a dashed vertical line in both panels and its name above the top one; not a mark of the page's own (no link, no hover group)
+  const relMarks = (() => { const w0 = series[0].w, w1 = lastS.w + 7 * DAY;
+    return Object.entries(DATA.windows || {}).map(([rel, w]) => ({rel, day: w[1], at: utc(w[1]) + DAY})).filter(m => m.at > w0 && m.at <= w1).sort((a, b) => a.at - b.at).map(m => ({...m, x: pl + pw * (m.at - w0) / (w1 - w0)})); })();
+  const relLines = (y0, y1) => relMarks.map(m => `<line x1="${m.x}" x2="${m.x}" y1="${y0}" y2="${y1}" stroke="#5A5F6B" stroke-width="1.25" stroke-dasharray="4 3" pointer-events="none"/>`).join("");
+  const relLabels = relMarks.map(m => `<text x="${m.x}" y="12" text-anchor="middle" font-size="11" font-weight="600" fill="#3B3F4A" stroke="#fff" stroke-width="3" paint-order="stroke"><title>${esc(m.rel)} ended ${esc(shortDate(utc(m.day)))}</title>${esc(m.rel)}</text>`).join("");
   // top panel: open bugs at each week end, with its own axis (a line, so no shared scale with the bars)
   const Ht = 150, ptT = 26, pbT = 8, so = niceScale(Math.max(...series.map(s => s.open)), 3), yo = v => ptT + (Ht - ptT - pbT) * (1 - v / so.max);
   let gt = "", gtAx = "";
   for (const v of so.ticks) { gt += `<line x1="${pl}" x2="${Wb - pr}" y1="${yo(v)}" y2="${yo(v)}" stroke="#E6E3DC"/>`; gtAx += `<text x="${pl - 6}" y="${yo(v) + 4}" text-anchor="end" font-size="11" fill="#5A5F6B">${v.toLocaleString("en-US")}</text>`; }
+  gt += relLines(ptT - 4, Ht - pbT) + relLabels;
   const pts = series.map((s, i) => [pl + slot * i + slot / 2, yo(s.open)]);
   gt += `<path d="${pts.map((p, i) => (i ? "L" : "M") + p[0] + "," + p[1]).join(" ")}" fill="none" stroke="#21212B" stroke-width="2.5"/>`;
   pts.forEach((p, i) => { gt += `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#21212B"/>`; });
@@ -2584,6 +2591,7 @@ function renderBugs() {
   const Hb = 210, ptB = 32, pbB = 34, sl = niceScale(Math.max(...series.map(s => Math.max(s.created, s.resolved)))), yb = v => ptB + (Hb - ptB - pbB) * (1 - v / sl.max), base0 = yb(0);
   let gb = "", gbAx = "";
   for (const v of sl.ticks) { gb += `<line x1="${pl}" x2="${Wb - pr}" y1="${yb(v)}" y2="${yb(v)}" stroke="#E6E3DC"/>`; gbAx += `<text x="${pl - 6}" y="${yb(v) + 4}" text-anchor="end" font-size="11" fill="#5A5F6B">${v}</text>`; }
+  gb += relLines(ptB - 4, Hb - pbB);
   series.forEach((s, i) => {
     const cx = pl + slot * i + slot / 2, running = i === series.length - 1;
     const wk = `Week of ${shortDate(s.w)}${running ? " (running)" : ""}`;
