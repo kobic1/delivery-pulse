@@ -1193,6 +1193,7 @@ function saveState() {
 const inTeams = e => !state.teams.size || teamsOf(e).some(t => state.teams.has(t));
 const teamShown = t => !state.teams.size || state.teams.has(t);      // a team table lists only the teams chosen in the Teams filter: an epic that also lists another team still counts under the chosen one, but that other team gets no row
 const base = e => state.projects.has(e.p) && inTeams(e);
+const base_ = base;                                           // the same filter under a name a function with a local `base` can still reach
 const inRelease = (e, r) => e.fv.includes(r);
 const targetOf = r => DATA.epics.filter(e => base(e) && inRelease(e, r) && TARGET_COMMIT.includes(commitOf(e)));
 const scopeOf = r => DATA.epics.filter(e => base(e) && inRelease(e, r));
@@ -1494,14 +1495,14 @@ const chartWidth = (el, min) => Math.max(min, Math.floor(el.clientWidth) || min)
 // The target scope (Forecast Epics: Committed + Not Set epics that were in the release on the first day of W1) against every epic of the release under the Projects and Teams filters.
 // target scope + not in the target scope = all epics in the release under the filters.
 function scopeRecon(rel = state.release) {
-  const TB = targetBase(rel), all = scopeOf(rel), stretch = all.filter(e => commitOf(e) === "Stretch"), added = TB.tgt.length - TB.N, N = all.length - TB.N, other = N - stretch.length - added;
+  const TB = targetBase(rel), all = scopeOf(rel), stretch = all.filter(e => commitOf(e) === "Stretch"), added = TB.tgt.length - TB.nIn, N = all.length - TB.nIn, other = N - stretch.length - added;
   const wasClause = !TB.pre && TB.win ? `NOT (fixVersion WAS ${q(rel)} ON ${q(iso(TB.w1))})` : null;
   const part = (n, text, href, tip) => n ? tlink(n, href, `${nn(n, "epic", "epics")}: ${tip}`) + " " + text : `0 ${text}`;
   const otherKeys = other > 0 ? all.filter(e => !TARGET_COMMIT.includes(commitOf(e)) && commitOf(e) !== "Stretch").map(e => e.k) : [];
   const notIn = N ? jira({commit: new Set(COMMIT), extra: wasClause ? `(cf[10094] = Stretch OR (${wasClause}))` : "cf[10094] = Stretch"}) : null;
   const html = `Not in the target scope: ${N ? tlink(N, notIn, `${nn(N, "epic", "epics")} of ${rel} under the page filters, not in the target scope`) : "0"} ${epicWord(N)} (` +
     `${part(stretch.length, "Stretch", jira({commit: new Set(["Stretch"])}), "Commitment Type Stretch")}; ${part(added, "added since W1", wasClause ? jira({commit: new Set(TARGET_COMMIT), extra: wasClause}) : null, `Committed or Not Set epics that were not in ${rel} on the first day of W1`)}; ${other > 0 ? part(other, "other", keyIn(otherKeys), "another Commitment Type") : "0 other"}). ` +
-    `${tipFocus(`${TB.N.toLocaleString("en-US")} + ${N.toLocaleString("en-US")} = ${all.length.toLocaleString("en-US")} epics in ${esc(rel)}`, "Target scope plus the epics outside it, under the page filters.")}.`;
+    `${tipFocus(`${TB.nIn.toLocaleString("en-US")} + ${N.toLocaleString("en-US")} = ${all.length.toLocaleString("en-US")} epics in ${esc(rel)}`, `The target scope epics that are still in the release plus the epics outside it, under the page filters.${TB.left ? ` ${nn(TB.left, "more epic", "more epics")} of the scope ${TB.left === 1 ? "was" : "were"} moved to another release after W1.` : ""}`)}.`;
   return {html, N, TB, all, stretch, added, other};
 }
 // ---------------------------------------------------------------- epic KPIs
@@ -1513,12 +1514,14 @@ function renderKpis() {
   const tj = kind => jira({release: state.release, commit: new Set(TARGET_COMMIT), kind, ...(!TB.pre && TB.win ? {wasOn: {release: state.release, date: iso(TB.w1)}} : {})});      // the same basis as the Forecast Epics link
   const parts = [["done", "Done", tc.done, "#025AFB"], ["flight", "In-Progress", tc.flight, "#3694FC"], ["notStarted", "Not Started", tc.notStarted, "#E3E0D8"]];
   if (tc.other) parts.push(["other", "Other Status", tc.other, "#8A8F98"]);
-  const bar = tc.scope ? `<div class="kpi"><div class="v">${tlink(tc.scope, TB.href, TB.tip)}</div><div class="l">Epics in Target Scope on ${rel}, by Status</div>` +
-    (tc.scope >= MIN_N ? `<div class="statusbar" role="group" aria-label="${parts.map(p => `${p[2]} ${p[1]}`).join(", ")}, of ${tc.scope} epics in the target scope">` +
-    parts.filter(p => p[2]).map(p => { const h = p[0] === "other" ? null : tj(p[0]), tip = `${p[0] === "flight" ? "In-Progress" : p[1]}: ${p[2].toLocaleString("en-US")} of ${tc.scope.toLocaleString("en-US")} target epics (${pct(p[2], tc.scope)}%)${p[0] === parts[0][0] ? "\nCurrent status of the epics that were in the release on the first day of W1." : ""}${p[0] === "flight" ? `\nIn-Progress: status ${CLASS.flight.join(" or ")}.` : ""}${p[0] === "done" && delivered !== tc.done ? `\nEpics Delivered counts ${delivered.toLocaleString("en-US")}: these ${tc.done.toLocaleString("en-US")} plus ${(delivered - tc.done).toLocaleString("en-US")} added after W1 or outside the target.` : ""}`;
+  if (TB.left) parts.push(["left", "Removed", TB.left, "#C9CCD3"]);                // in the scope on W1 and since moved to another release
+  const scopeN = tc.scope + TB.left, partH = k => k === "other" ? null : k === "left" ? TB.hrefLeft : tj(k);
+  const bar = scopeN ? `<div class="kpi"><div class="v">${tlink(scopeN, TB.href, TB.tip)}</div><div class="l">Epics in Target Scope on ${rel}, by Status</div>` +
+    (scopeN >= MIN_N ? `<div class="statusbar" role="group" aria-label="${parts.map(p => `${p[2]} ${p[1]}`).join(", ")}, of ${scopeN} epics in the target scope">` +
+    parts.filter(p => p[2]).map(p => { const h = partH(p[0]), tip = `${p[0] === "flight" ? "In-Progress" : p[1]}: ${p[2].toLocaleString("en-US")} of ${scopeN.toLocaleString("en-US")} target epics (${pct(p[2], scopeN)}%)${p[0] === parts[0][0] ? "\nCurrent status of the epics that were in the release on the first day of W1." : ""}${p[0] === "left" ? `\nMoved to another release after W1; they still count in the scope.` : ""}${p[0] === "flight" ? `\nIn-Progress: status ${CLASS.flight.join(" or ")}.` : ""}${p[0] === "done" && delivered !== tc.done ? `\nEpics Delivered counts ${delivered.toLocaleString("en-US")}: these ${tc.done.toLocaleString("en-US")} plus ${(delivered - tc.done).toLocaleString("en-US")} added after W1 or outside the target.` : ""}`;
       return h ? `<a href="${h}" target="_blank" rel="noopener" style="flex:${p[2]} 1 0;background:${p[3]}" ${tipAttr(tip, h)} aria-label="${esc(ariaOf(tip))}. Opens in Jira."></a>`
                : `<span style="flex:${p[2]} 1 0;background:${p[3]}" ${tipAttr(tip, "")} tabindex="0" role="img" aria-label="${esc(ariaOf(tip))}"></span>`; }).join("") + `</div>` : "") +
-    `<div class="key">${parts.map(p => `<span class="it"><i class="sw" style="background:${p[3]}"></i><span>${p[0] === "other" || !p[2] ? p[2].toLocaleString("en-US") : tlink(p[2], tj(p[0]), `${nn(p[2], "target epic", "target epics")}, ${p[0] === "flight" ? "In-Progress" : p[1]}`)} ${p[1]}${tc.scope >= MIN_N ? ` <span class="muted">${pct(p[2], tc.scope)}%</span>` : ""}</span></span>`).join("")}</div>` +
+    `<div class="key">${parts.map(p => `<span class="it"><i class="sw" style="background:${p[3]}"></i><span>${p[0] === "other" || !p[2] ? p[2].toLocaleString("en-US") : tlink(p[2], partH(p[0]), `${nn(p[2], "target epic", "target epics")}, ${p[0] === "flight" ? "In-Progress" : p[0] === "left" ? "moved to another release after W1" : p[1]}`)} ${p[1]}${scopeN >= MIN_N ? ` <span class="muted">${pct(p[2], scopeN)}%</span>` : ""}</span></span>`).join("")}</div>` +
     `<div class="s">${RC.html}</div></div>`
     : `<div class="kpi"><div class="v">${state.projects.size ? "0" : "–"}</div><div class="l">Epics in Target Scope on ${rel}</div><div class="s">${state.projects.size ? "nothing in the target scope" : "No project is selected"}</div></div>`;
   host.innerHTML = bar +
@@ -1599,17 +1602,36 @@ function weekOf(rel) {                                       // where the releas
 const isRunning = rel => isProv(rel) && !["", "Not Started", "Closed"].includes(weekOf(rel));   // the In Progress chip shows only while the release really runs
 // The single source of the target scope: the Committed + Not Set epics that were in the release on the first day of W1 (before W1, the target so far).
 // The Forecast Epics tile, the burnup scope, its label, tooltip, subtitle and caption, and the even-pace reference all read this one value.
+// Was the epic in the release on that day? By the stretches of time it was in it (iv: it left and came back), else by the date it joined (ad). The last join date alone would count an epic that was there
+// on W1, left and came back as added after W1. Any time on the day counts, which is how Jira's WAS ... ON answers (an epic that left on W1's day was in on it).
+const inReleaseOn = (e, rel, day, fallback) => e.iv && e.iv[rel] ? e.iv[rel].some(([a, b]) => utc(a) <= day && (b == null || utc(b) >= day)) : utc((e.ad && e.ad[rel]) || fallback) <= day;
 function targetBase(rel = state.release) {
   const win = PRODUCT === "cxone" ? DATA.windows && DATA.windows[rel] : null, tgt = targetOf(rel);          // a product adds epics to a release as they are planned or finish, so it has no W1 scope: its target is the scope today
-  const w1 = win ? utc(win[0]) + 7 * DAY : null, base = win ? tgt.filter(e => utc((e.ad && e.ad[rel]) || win[0]) <= w1) : tgt;
-  const pre = !!win && asOfDay() < w1, N = base.length;
-  return {rel, win, w1, pre, N, today: tgt.length, added: tgt.length - N, tgt, members: base,
-    href: pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: iso(w1)}}),
+  const w1 = win ? utc(win[0]) + 7 * DAY : null, base = win ? tgt.filter(e => inReleaseOn(e, rel, w1, win[0])) : tgt;
+  const pre = !!win && asOfDay() < w1, nIn = base.length;
+  // The scope is set on W1 and does not shrink: an epic that was in the release that day and was later moved to another release (DATA.w1left, read by the build) still counts. A release whose
+  // read failed (w1leftFailed) keeps the old, smaller number and says so in the tooltip.
+  const leftRows = win && !pre && DATA.w1left && Array.isArray(DATA.w1left[rel]) ? DATA.w1left[rel] : [], leftUnknown = !!win && !pre && !!DATA.w1left && (!Array.isArray(DATA.w1left[rel]) || (DATA.w1leftFailed || []).includes(rel));      // an older payload without the section says nothing
+  const left = leftRows.filter(e => base_(e) && TARGET_COMMIT.includes(commitOf(e))).length, N = nIn + left;
+  const inW1 = !win || pre ? null : `project in (${pkeys(state.projects)}) AND issuetype = Epic AND status != Removed AND fixVersion WAS ${q(rel)} ON ${q(iso(w1))}${teamClause(state.teams)}${commitClause(new Set(TARGET_COMMIT))}`;      // every epic in the release on W1: still in it or moved out
+  const hrefIn = pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: iso(w1)}});
+  const TB = {rel, win, w1, pre, N, nIn, left, leftUnknown, today: tgt.length, added: tgt.length - nIn, tgt, members: base, hrefIn,
+    href: left && inW1 && state.projects.size ? href(inW1) : hrefIn,
+    hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND NOT fixVersion = ${q(rel)}`) : null,
     hrefToday: jira({release: rel, commit: new Set(TARGET_COMMIT)}),
     hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(iso(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
     tip: !win ? `${nn(tgt.length, "target epic", "target epics")} in ${rel}\nCommitted or Not Set.` : pre ? `${nn(N, "target epic", "target epics")} so far in ${rel}; W1 starts ${shortDate(w1)}\nCommitted or Not Set.`
       : `${nn(N, "target epic", "target epics")} in ${rel} on ${shortDate(w1)}, the first day of W1\nCommitted or Not Set. ${tgt.length.toLocaleString("en-US")} ${tgt.length === 1 ? "is" : "are"} in the target today.`};
+  if (left) TB.tip += `\nThe scope does not shrink: ${nn(left, "epic", "epics")} moved to another release after W1 still ${left === 1 ? "counts" : "count"}.`;
+  if (leftUnknown) TB.tip += `\nEpics moved out of ${rel} after W1 could not be read in this build, so the scope may be short.`;
+  return TB;
 }
+const sinceW1 = TB => {                                      // the change since W1 as HTML: "+K since W1", or when epics were moved out "+A added, −L removed since W1"
+  if (!TB.left) return addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`);
+  const tipL = `${nn(TB.left, "target epic was", "target epics were")} in ${TB.rel} on the first day of W1 and ${TB.left === 1 ? "was" : "were"} moved to another release after it\nThey still count in the scope.`;
+  return `${addedSince(TB, `+${TB.added.toLocaleString("en-US")} added`)}, ${tlink(`−${TB.left.toLocaleString("en-US")} removed`, TB.hrefLeft, tipL)} since W1`;
+};
+const sinceW1Text = TB => TB.left ? `+${TB.added} added, −${TB.left} removed since W1` : `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added)} since W1`;      // the same in plain text (the chart label)
 const addedSince = (TB, text) => {                         // "+K since W1": a link to those K epics in Jira, plain with its hover when there are none
   const tip = `${nn(Math.abs(TB.added), "target epic was", "target epics were")} ${TB.added >= 0 ? "added to" : "removed from"} ${TB.rel} after W1 started\n${TB.today.toLocaleString("en-US")} today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}.`;
   return TB.added > 0 && TB.hrefAdded ? tlink(text, TB.hrefAdded, tip) : tipFocus(text, tip);
@@ -1632,7 +1654,7 @@ function deliveryTiles(rel, TB, tDone, paceLine) {
     {k: kick, c: "d", v: tlink(tDone, doneH, `${nn(tDone, "epic", "epics")} Done in ${rel}, any Commitment Type${paceLine}`), l: "Epics Delivered", s: `of ${tlink(TB.N, TB.href, TB.tip)} target scope`},
     {k: kick, c: "d", v: tlink(TB.N, TB.href, TB.tip), l: "Forecast Epics",
      s: !TB.win ? "Target scope: Committed + Not Set" : TB.pre ? `Target scope so far; W1 starts ${shortDate(TB.w1)}` : `Committed + Not Set on ${shortDate(TB.w1)}`,
-     x: !TB.win || TB.pre ? "" : `${addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
+     x: !TB.win || TB.pre ? "" : `${sinceW1(TB)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
   ];
   const c1 = DM.kind === "c1", cy = DC_NAME(dc.shown[0]), kk = `${kick} · ${cy}`, raw = Math.round((asOfDay() - DM.w1) / DAY);
   const doneTip = `${nn(tDone, "epic", "epics")} Done in ${rel}, any Commitment Type\nWhole release, cumulative since its start; ${cy} changes only the target.`;
@@ -1642,7 +1664,7 @@ function deliveryTiles(rel, TB, tDone, paceLine) {
       {k: kk, c: "d", v: tlink(tDone, doneH, doneTip), l: "Epics Delivered", s: `of ${tlink(TB.N, TB.href, TB.tip)} target scope`, x: raw < DM.s ? `${win}, starts ${a}` : win},
       {k: kk, c: "d", v: tlink(TB.N, TB.href, TB.tip), l: "Forecast Epics",
        s: TB.pre ? `Target scope so far; W1 starts ${shortDate(TB.w1)}` : `Committed + Not Set on ${shortDate(TB.w1)}`,
-       x: TB.pre ? "" : `${addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
+       x: TB.pre ? "" : `${sinceW1(TB)} (${tlink(TB.today, TB.hrefToday, `${nn(TB.today, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today)`},
     ];
   }
   // Delivery Cycle 1: the target is the Committed epics planned by the end of W6 (the burnup's dotted marker); the link is the query w6Model builds, plain text over the URL budget
@@ -1971,7 +1993,7 @@ function renderBurnup() {
   if (!win) { el.innerHTML = `<div class="empty">Jira has no dated version for ${esc(rel)}, so there is no timeline to draw.</div>`; return; }
   if (!list.length) { el.innerHTML = `<div class="empty">${whyEmpty("epics")}</div>`; return; }
 
-  const finalDone = done[dEnd], added = target.length - N;
+  const finalDone = done[dEnd];
   const p0 = kind === "c2" ? Math.min(before ? nP : w6Done, N) : 0;      // Delivery Cycle 2's pace starts at the Done count at the end of W6, or before W7 at the planned count nP
   const paceAt = d => kind === "all" ? (D ? N * d / D : 0) : kind === "c1" ? (de ? nP * d / de : 0) : p0 + (N - p0) * (de > ds ? (d - ds) / (de - ds) : 1);      // even pace: whole release 0 to the scope at the release end; Cycle 1 0 to nP at the end of W6; Cycle 2 from its start to the release scope at the release end
   const W = chartWidth(el, 300), narrow = W < 520, H = 344, pl = 44, pr = 14, pb = 48, pw = W - pl - pr;
@@ -2011,7 +2033,7 @@ function renderBurnup() {
     g += `<path d="${doneLine}" fill="none" stroke="#025AFB" stroke-width="2.5"/>`;
   }
   const yS = y(N), yD = y(finalDone), gap = Math.abs(yS - yD) < 15, pace = paceAt(dEnd), dv = Math.round(finalDone - pace);
-  const sTop = Math.max(pt + 10, yS - 21), addTxt = TB.pre ? "" : `${added >= 0 ? "+" : "−"}${Math.abs(added)} since W1`;      // the Scope label is inside the plot, left of the end dot, so the plot reaches the card edge
+  const sTop = Math.max(pt + 10, yS - 21), addTxt = TB.pre ? "" : sinceW1Text(TB);      // the Scope label is inside the plot, left of the end dot, so the plot reaches the card edge
   if (kind !== "c1") {                                           // Delivery Cycle 1 shows no release scope: its end state is the dotted marker (planned by the end of W6)
     g += `<circle cx="${x(de)}" cy="${yS}" r="4" fill="#21212B" pointer-events="none"/><text pointer-events="none" x="${x(de) - 9}" y="${sTop}" text-anchor="end" font-size="12" font-weight="600" fill="#21212B" stroke="#fff" stroke-width="3" paint-order="stroke">Scope ${N.toLocaleString("en-US")}</text>`;
     if (addTxt) g += `<text pointer-events="none" x="${x(de) - 9}" y="${sTop + 13}" text-anchor="end" font-size="11" fill="#3B3F4A" stroke="#fff" stroke-width="3" paint-order="stroke">${addTxt}</text>`;
@@ -2092,7 +2114,7 @@ function renderBurnup() {
   });
 
   legend.innerHTML = "";
-  cap.innerHTML = (nm ? `<b>${esc(nm)}</b>: the ${kind === "c1" ? "first six weeks (W1 to W6)" : "last six weeks (W7 to W12)"} of the whole release; the numbers are the whole release's. ` : "") + (TB.pre ? `Target scope so far ${tlink(N, scopeHref, scopeTip)}; W1 starts ${shortDate(w1)}.` : `Scope ${tlink(N, scopeHref, scopeTip)} on ${shortDate(w1)}, ${addedSince(TB, `${added >= 0 ? "+" : ""}${added.toLocaleString("en-US")}`)} since (${tlink(target.length, todayHref, `${nn(target.length, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today).`) + ` Target is always Committed + Not Set.` + buUndated() +
+  cap.innerHTML = (nm ? `<b>${esc(nm)}</b>: the ${kind === "c1" ? "first six weeks (W1 to W6)" : "last six weeks (W7 to W12)"} of the whole release; the numbers are the whole release's. ` : "") + (TB.pre ? `Target scope so far ${tlink(N, scopeHref, scopeTip)}; W1 starts ${shortDate(w1)}.` : `Scope ${tlink(N, scopeHref, scopeTip)} on ${shortDate(w1)}, ${TB.left ? sinceW1(TB).replace(/ since W1$/, "") : addedSince(TB, `${TB.added >= 0 ? "+" : ""}${TB.added.toLocaleString("en-US")}`)} since (${tlink(target.length, todayHref, `${nn(target.length, "target epic", "target epics")} in ${rel} today (Committed or Not Set)`)} today).`) + ` Target is always Committed + Not Set.` + buUndated() +
     defs(howBody({id: "bu",
     bl: `Use this to see whether delivery keeps pace with the target scope. The line adds up epics that are Done, by resolution date.`,
     defs: [
@@ -2107,7 +2129,7 @@ function renderBurnup() {
     know: `Epics closed before W1 count at the start; epics closed after the release end count on its last day. The chart follows Projects and Teams.`,
     this: ["This release", `${esc(rel)}: ${weeks} delivery weeks, W1 (${shortDate(w1)}) to the release end (${shortDate(end)}).`],
     more: [
-      ["Scope", `uses each epic's current Commitment Type and its Fix Version history. Epics added after W1 are in Done but not in the scope.`],
+      ["Scope", `uses each epic's current Commitment Type and its Fix Version history. It is the scope on the first day of W1 and does not shrink: epics moved to another release afterwards still count. Epics added after W1 are in Done but not in the scope.`],
       ["Planned date on the dependency board", `The dependency board keeps the due date over the Target Sprint.`],
       ["Done against the target", `${tlink(finalDone, J({kind: "done", commit: new Set(TARGET_COMMIT)}), `${nn(finalDone, "epic", "epics")} Done in ${rel}, any Commitment Type\nThe link opens the Done epics that are Committed or Not Set.`)} Done target epics (Committed and Not Set), ${snapD < D ? (DATA.refreshedAt ? "as of the last Refresh" : "as of the snapshot") : "final"}.`],
       ...((early || late) ? [["Counted at the edges", `${early ? `${early} ${epicWord(early)} closed before W1 ${early === 1 ? "is" : "are"} counted at the start. ` : ""}${late ? `${late} ${epicWord(late)} closed after the release end ${late === 1 ? "is" : "are"} counted on its last day.` : ""}`]] : []),
@@ -2880,7 +2902,7 @@ const breakdownHead = first => `<thead><tr><th scope="col"><span class="sr">${fi
   <th class="n" scope="col">Not Started</th><th class="n" scope="col">% Done</th><th class="n" scope="col">Committed</th><th class="n" scope="col">Not Set</th><th class="n" scope="col">Stretch</th></tr></thead>`;
 function tableFoot(inScope) {                                    // the total row against the target scope
   const RC = scopeRecon();
-  return `Total row: ${inScope.length.toLocaleString("en-US")} epics (${RC.TB.N.toLocaleString("en-US")} in the target scope, ${RC.N.toLocaleString("en-US")} not in it).`;
+  return `Total row: ${inScope.length.toLocaleString("en-US")} epics (${RC.TB.nIn.toLocaleString("en-US")} in the target scope, ${RC.N.toLocaleString("en-US")} not in it).`;
 }
 function renderBreakdowns() {
   const r = state.release, inScope = scopeOf(r);
@@ -3762,8 +3784,8 @@ function nfrTargetShare(isNfr, rel = state.release, cyc = null) {
   const CQ = cyc ? ` AND ${cyc.q}` : "";
   const o = {release: rel, commit: new Set(["Committed"]), extra: NFR_Q + CQ};
   if (!TB.pre && TB.win) o.wasOn = {release: rel, date: iso(TB.w1)};          // the same basis as the Forecast Epics link
-  const dh = cyc ? jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: o.wasOn, extra: cyc.q}) : TB.href;
-  const den = D ? tlink(D.toLocaleString("en-US"), dh, cyc ? `${nn(D, "target epic", "target epics")} planned in ${cyc.name}` : TB.tip) : "0";
+  const dh = cyc ? jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: o.wasOn, extra: cyc.q}) : TB.hrefIn;      // the members still in the release: the epics moved out are not classified here
+  const den = D ? tlink(D.toLocaleString("en-US"), dh, cyc ? `${nn(D, "target epic", "target epics")} planned in ${cyc.name}` : `${nn(D, "target epic", "target epics")} in ${rel}${TB.pre || !TB.win ? " so far" : ` on ${shortDate(TB.w1)}, the first day of W1, still in it`}\nCommitted or Not Set.`) : "0";
   const xl = X.length ? tlink(X.length.toLocaleString("en-US"), jira(o), `${nn(X.length, "Committed NFR epic", "Committed NFR epics")} in the target scope\nIn ${rel}${TB.pre || !TB.win ? " so far" : ` on ${iso(TB.w1)}, the first day of W1`}; same basis as Forecast Epics.`) : "0";
   return {X: X.length, D, html: D >= MIN_N ? `<b>${pct(X.length, D)}%</b> of ${den} target-scope epics${cyc ? ` planned in ${esc(cyc.name)}` : ""} are Committed NFR epics (${xl} of ${den})${cyc ? "" : ": the Forecast Epics scope"}` : `${xl} Committed NFR epics of ${den} target-scope epics${cyc ? ` planned in ${esc(cyc.name)}` : ""}; no share under ${MIN_N}`};
 }

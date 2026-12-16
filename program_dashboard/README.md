@@ -175,7 +175,9 @@ Taken from the Program Intelligence Agent (`.claude/agents/program-intelligence-
 - **Scope is Fix Version plus Commitment Type** (customfield_10094). Status never defines scope.
 - **The scope target** is always Committed or no Commitment
   Type, with Stretch left out. **Forecast Epics is the target scope on the first day of W1** (the epics that were
-  in the release on that day and still are); the burnup's scope label, point, tooltip, subtitle and caption and the
+  in the release on that day, **including the ones moved to another release since**: the scope does not shrink, and an epic that left and came back was there on W1; the build reads
+  the moved-out ones per release as `w1left` (`collect_w1_left`, one `fixVersion WAS ... ON <W1 date> AND NOT fixVersion = <release>` search per release, `w1leftFailed` names a release whose
+  read failed) and the stretches an epic was in a release as `iv` (`release_intervals`); the tile then reads "+A added, −L removed since W1" and the by-Status bar has a "Removed" part); the burnup's scope label, point, tooltip, subtitle and caption and the
   even-pace reference read the same single value, and the tile adds how many were added since (and today's count,
   as a link). Before W1 it shows the target so far. The links use `fixVersion WAS "<release>" ON "<W1 date>"`.
   The Epics Delivered tile counts Done epics of any Commitment Type (its tooltip says so); its fact line says "of 829 target scope", and the number's tooltip adds how far the Done count is ahead of or behind the even-pace reference ("6 ahead of even pace on day 12 of 84; a reference, not a forecast").
