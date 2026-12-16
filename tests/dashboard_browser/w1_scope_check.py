@@ -133,6 +133,29 @@ def _(t: T):
     t.check(n(re.search(r"\+(\d+)", b["extra"]).group(1)) == n(re.search(r"\+(\d+)", a["extra"]).group(1)) - 1, f"added since W1 {a['extra']!r} -> {b['extra']!r}: it should be one fewer")
 
 
+@SUITE.test("an_epic_moved_out_during_the_w1_day_was_not_in_the_scope")
+def _(t: T):
+    import datetime as dt
+
+    def pick(d):
+        w0 = dt.date.fromisoformat(d["windows"]["27.1"][0])
+        e = next(x for x in d["epics"] if "27.1" in x["fv"] and (x.get("c") or "Not Set") in ("Committed", "Not Set"))
+        return e, w0, w0 + dt.timedelta(days=7), (w0 + dt.timedelta(days=30)).isoformat()
+
+    def left_on_w1_day(d):                                        # in 27.1 from the start, moved out on W1's day, back a month later: not in the scope at the end of W1
+        e, w0, w1, back = pick(d)
+        e["ad"]["27.1"] = back
+        e["iv"] = {"27.1": [[w0.isoformat(), w1.isoformat()], [back, None]]}
+
+    def left_the_day_after(d):                                    # the same, but it left the day after W1: it was in the scope
+        e, w0, w1, back = pick(d)
+        e["ad"]["27.1"] = back
+        e["iv"] = {"27.1": [[w0.isoformat(), (w1 + dt.timedelta(days=1)).isoformat()], [back, None]]}
+    a, b = read(page(left_on_w1_day)), read(page(left_the_day_after))
+    t.check(n(b["value"]) == n(a["value"]) + 1, f"scope {a['value']} (left on W1's day) vs {b['value']} (left the day after): only the second was in the scope")
+    t.check("23:59" in " ".join(h for _, h in a["links"]) or "23%3A59" in " ".join(h for _, h in a["links"]), "the Jira link does not ask for the end of W1's day")
+
+
 @SUITE.test("selftest_the_check_fails_when_the_moved_out_epics_are_not_counted")
 def _(t: T):
     import tempfile
