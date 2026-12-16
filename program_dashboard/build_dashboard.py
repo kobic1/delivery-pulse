@@ -990,7 +990,7 @@ def collect_w1_left(j, windows_future) -> dict:
         if w1 > today:
             continue
         jql = (f'issuetype = Epic AND status != Removed AND project in ({pkeys(PROJECTS)}) '
-               f'AND fixVersion WAS "{rel}" ON "{w1.isoformat()} 23:59" AND NOT fixVersion = "{rel}"')
+               f'AND fixVersion WAS "{rel}" ON "{w1.isoformat()} 23:59" AND (fixVersion is EMPTY OR NOT fixVersion = "{rel}")')
         try:
             rows = []
             for i in j.search(jql, W1_LEFT_FIELDS):

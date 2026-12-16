@@ -1618,7 +1618,7 @@ function targetBase(rel = state.release) {
   const hrefIn = pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: eod(w1)}});
   const TB = {rel, win, w1, pre, N, nIn, left, leftUnknown, today: tgt.length, added: tgt.length - nIn, tgt, members: base, hrefIn,
     href: left && inW1 && state.projects.size ? href(inW1) : hrefIn,
-    hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND NOT fixVersion = ${q(rel)}`) : null,
+    hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND (fixVersion is EMPTY OR NOT fixVersion = ${q(rel)})`) : null,
     hrefToday: jira({release: rel, commit: new Set(TARGET_COMMIT)}),
     hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(eod(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
     tip: !win ? `${nn(tgt.length, "target epic", "target epics")} in ${rel}\nCommitted or Not Set.` : pre ? `${nn(N, "target epic", "target epics")} so far in ${rel}; W1 starts ${shortDate(w1)}\nCommitted or Not Set.`
