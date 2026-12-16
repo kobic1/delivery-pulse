@@ -1618,7 +1618,7 @@ function targetBase(rel = state.release) {
   const hrefIn = pre || !win ? jira({release: rel, commit: new Set(TARGET_COMMIT)}) : jira({release: rel, commit: new Set(TARGET_COMMIT), wasOn: {release: rel, date: eod(w1)}});
   const TB = {rel, win, w1, pre, N, nIn, left, leftUnknown, today: tgt.length, added: tgt.length - nIn, tgt, members: base, hrefIn,
     href: left && inW1 && state.projects.size ? href(inW1) : hrefIn,
-    hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND NOT fixVersion = ${q(rel)}`) : null,
+    hrefLeft: left && inW1 && state.projects.size ? href(`${inW1} AND (fixVersion is EMPTY OR NOT fixVersion = ${q(rel)})`) : null,
     hrefToday: jira({release: rel, commit: new Set(TARGET_COMMIT)}),
     hrefAdded: !win || pre ? null : jira({release: rel, commit: new Set(TARGET_COMMIT), extra: `NOT (fixVersion WAS ${q(rel)} ON ${q(eod(w1))})`}),          // the epics counted in "+K since W1": in the target today, not in the release on the first day of W1 (the basis of "added since W1" in the scope reconciliation)
     tip: !win ? `${nn(tgt.length, "target epic", "target epics")} in ${rel}\nCommitted or Not Set.` : pre ? `${nn(N, "target epic", "target epics")} so far in ${rel}; W1 starts ${shortDate(w1)}\nCommitted or Not Set.`
@@ -1627,12 +1627,13 @@ function targetBase(rel = state.release) {
   if (leftUnknown) TB.tip += `\nEpics moved out of ${rel} after W1 could not be read in this build, so the scope may be short.`;
   return TB;
 }
-const sinceW1 = TB => {                                      // the change since W1 as HTML: "+K since W1", or when epics were moved out "+A added, −L removed since W1"
+const netSince = TB => TB.today - TB.N;                      // the change since W1 once epics moved out still count: today's target minus the W1 scope
+const sinceW1 = TB => {                                      // the change since W1 as HTML: "+K since W1" (a link to the added epics), or with epics moved out the net change, plain
   if (!TB.left) return addedSince(TB, `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added).toLocaleString("en-US")} ${TB.added >= 0 ? "" : "removed "}since W1`);
-  const tipL = `${nn(TB.left, "target epic was", "target epics were")} in ${TB.rel} on the first day of W1 and ${TB.left === 1 ? "was" : "were"} moved to another release after it\nThey still count in the scope.`;
-  return `${addedSince(TB, `+${TB.added.toLocaleString("en-US")} added`)}, ${tlink(`−${TB.left.toLocaleString("en-US")} removed`, TB.hrefLeft, tipL)} since W1`;
+  const k = netSince(TB);
+  return tipFocus(`${k >= 0 ? "+" : "−"}${Math.abs(k).toLocaleString("en-US")} since W1`, `${TB.today.toLocaleString("en-US")} target epics today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}, the first day of W1.`);
 };
-const sinceW1Text = TB => TB.left ? `+${TB.added} added, −${TB.left} removed since W1` : `${TB.added >= 0 ? "+" : "−"}${Math.abs(TB.added)} since W1`;      // the same in plain text (the chart label)
+const sinceW1Text = TB => { const k = TB.left ? netSince(TB) : TB.added; return `${k >= 0 ? "+" : "−"}${Math.abs(k)} since W1`; };      // the same in plain text (the chart label)
 const addedSince = (TB, text) => {                         // "+K since W1": a link to those K epics in Jira, plain with its hover when there are none
   const tip = `${nn(Math.abs(TB.added), "target epic was", "target epics were")} ${TB.added >= 0 ? "added to" : "removed from"} ${TB.rel} after W1 started\n${TB.today.toLocaleString("en-US")} today minus ${TB.N.toLocaleString("en-US")} on ${shortDate(TB.w1)}.`;
   return TB.added > 0 && TB.hrefAdded ? tlink(text, TB.hrefAdded, tip) : tipFocus(text, tip);
