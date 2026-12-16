@@ -617,8 +617,11 @@ def b_note_after_write() -> list[str]:
     click(ch, '#seclist a[data-jump="h-eff"]')
     early = []
     end = time.time() + 3
-    while time.time() < end and not ch.js("window.__dbLog.some(e => e.op === 'set' && e.result === 'ok')"):
-        early.append(has_note(ch)); time.sleep(0.02)
+    while time.time() < end:                                                              # the write's success and the note are read in ONE call: two calls could straddle the write and call a note that came with it early
+        s = ch.js("({ok: window.__dbLog.some(e => e.op === 'set' && e.result === 'ok'), note: !!document.getElementById('usage-note')})")
+        if s["ok"]:
+            break
+        early.append(s["note"]); time.sleep(0.02)
     if any(early):
         bad.append("the note appeared before the first successful write")
     time.sleep(0.2)
