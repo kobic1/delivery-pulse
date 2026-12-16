@@ -52,6 +52,11 @@ def read(url, frag="#r=27.1"):
     return ch.js(READ)
 
 
+def net(extra):                                                     # the signed number of "+K since W1"
+    m = re.search(r"([+−])(\d[\d,]*) since W1", extra or "")
+    return (1 if m.group(1) == "+" else -1) * int(m.group(2).replace(",", "")) if m else None
+
+
 def n(s):
     return int(re.sub(r"[^\d]", "", s or "0") or 0)
 
@@ -66,22 +71,21 @@ def _(t: T):
     base = read(page())
     n0 = n(base["value"])
     t.check(n0 > 0, f"no scope in the synthetic page: {base['value']!r}")
-    t.check(not re.search(r"removed since W1", base["extra"]), f"a page with nothing moved out talks about removed epics: {base['extra']!r}")
+    k0 = net(base["extra"])
     t.check(not any("Removed" in k for k in base["key"]), f"a Removed segment without moved epics: {base['key']}")
 
     def mut(d):
         d["w1left"] = {"27.1": left_rows(d, commits=("Committed", "Committed", None, None, "Stretch", "Stretch", "Committed"))}
     r = read(page(mut))
     t.check(n(r["value"]) == n0 + 5, f"scope {r['value']} expected {n0} + 5 (Committed and Not Set count, Stretch does not)")
-    t.check("−5 removed" in r["extra"] and "since W1" in r["extra"], f"the since-W1 line does not say 5 were removed: {r['extra']!r}")
+    t.check(net(r["extra"]) == k0 - 5 and "removed" not in r["extra"] and "added" not in r["extra"], f"the since-W1 line {r['extra']!r}: expected the net change {k0 - 5} only, no added or removed counts")
     t.check(any(k.startswith("5 Removed") for k in r["key"]), f"the status bar has no '5 Removed': {r['key']}")
     t.check(n(r["barValue"]) == n0 + 5, f"the status bar total {r['barValue']} expected {n0 + 5}")
     hrefs = " ".join(h for _, h in r["links"])
-    t.check("WAS" in hrefs and "ON" in hrefs, "the scope or removed link has no fixVersion WAS ... ON query")
-    t.check(any("−5 removed" in a and "NOT" in h and "fixVersion" in h for a, h in r["links"]) or "NOT%20fixVersion" in hrefs.replace("+", "%20") or "NOT fixVersion" in hrefs,
-            "the removed link does not find the epics that left")
+    t.check("WAS" in hrefs and "ON" in hrefs, "the scope link has no fixVersion WAS ... ON query")
     t.note(f"scope {n0} -> {r['value']}; {r['extra']}")
-    t.check("−5 removed" in r["chart"] or "−5 removed" in r["cap"], "the burnup does not show the removed count")
+    t.check(f"{'+' if k0 - 5 >= 0 else '−'}{abs(k0 - 5)} since W1" in r["chart"] + r["cap"], "the burnup does not show the net change since W1")
+    t.check("removed" not in r["chart"] and "added" not in r["chart"].replace("added to", ""), "the burnup talks about added or removed counts")
 
 
 @SUITE.test("projects_filter_applies_to_the_moved_out_epics")
@@ -92,8 +96,9 @@ def _(t: T):
     p0, p1 = d["projects"][0], d["projects"][1]
     one = read(page(mut), f"#r=27.1&p={p0}")
     both = read(page(mut), f"#r=27.1&p={p0},{p1}")
-    t.check("−3 removed" in one["extra"], f"only {p0} selected: expected 3 removed, got {one['extra']!r}")
-    t.check("−7 removed" in both["extra"], f"{p0} and {p1} selected: expected 7 removed, got {both['extra']!r}")
+    zero = read(page(), f"#r=27.1&p={p0}")
+    t.check(net(one["extra"]) == net(zero["extra"]) - 3, f"only {p0} selected: expected 3 more in the scope, got {one['extra']!r} against {zero['extra']!r}")
+    t.check(n(both["value"]) - n(read(page(), f"#r=27.1&p={p0},{p1}")["value"]) == 7, f"{p0} and {p1} selected: expected 7 more in the scope")
 
 
 @SUITE.test("a_failed_read_says_the_scope_may_be_short")
