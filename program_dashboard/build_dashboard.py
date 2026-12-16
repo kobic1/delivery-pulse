@@ -202,10 +202,45 @@ def release_added_dates(histories, created: str, releases: list[str]) -> dict:
     return added
 
 
+def release_intervals(histories, created: str, releases: list[str]) -> dict:
+    """The stretches of time each current release membership lasted: {release: [[from, until or None], ...]} for the releases an epic is in now, only when there is more than one stretch
+    (it left the release and came back, or was moved away and back). The last stretch is open (until None). An epic with a single stretch has none here: its one join date is `ad`.
+    The page asks "was the epic in the release on the first day of W1": a stretch that covers that day, not the date it last joined."""
+    items = []
+    for h in histories:
+        for it in h.get("items", []):
+            if it.get("fieldId") == "fixVersions" or it.get("field") == "Fix Version":
+                items.append((h["created"], h["created"][:10], it.get("fromString"), it.get("toString")))
+    items.sort(key=lambda t: t[0])
+    out = {}
+    for r in releases:
+        spans, start, seen = [], None, False
+        for _, when, frm, to in items:
+            if to == r:
+                if start is None:
+                    start = when
+                seen = True
+            elif frm == r:
+                if start is None and not seen:
+                    start = created                       # the first thing that happened to this release was its removal: it was there from the start
+                if start is not None:
+                    spans.append([start, when])
+                start, seen = None, True
+        if not seen:
+            continue                                      # never changed: one stretch, from `ad`
+        spans.append([start or created, None])
+        if len(spans) > 1:
+            out[r] = spans
+    return out
+
+
 def analyse(j, e: dict):
     """One changelog request per epic: cycle time for Done epics, release join dates for all."""
     histories = j.changelog(e["k"])
     out = {"ad": release_added_dates(histories, e["cr"], e["fv"])}
+    iv = release_intervals(histories, e["cr"], e["fv"])
+    if iv:
+        out["iv"] = iv
     if e["s"] == "Done" and e["rd"]:
         events = E.epic_events(histories)
         resolved = dt.date.fromisoformat(e["rd"])
@@ -936,7 +971,44 @@ def pull_epics(j) -> list:
     return epics
 
 
-CHANGELOG_CACHE_VERSION = 1           # bump when analyse() changes what it returns: an older cache is then ignored
+W1_LEFT_FIELDS = ["status", "customfield_10094", "customfield_10040", "customfield_10098"]
+
+
+def collect_w1_left(j, windows_future) -> dict:
+    """The target scope is the epics in the release on the first day of W1 and it does not shrink when epics are later moved to another release.
+    The epic pull only sees epics that are in a release now, so the ones that were in `rel` on that day and are not any more are read here, per release that has passed its W1:
+    {"w1left": {rel: [{k, p, c, tm}]}, "w1leftFailed": [rel]} (compact rows, the same project / Commitment Type / team fields as the epic rows). A release whose read failed is named
+    in w1leftFailed, so the page says its scope may be short instead of quietly shrinking it."""
+    windows = windows_future.result()
+    today = dt.date.today()
+    out, failed = {}, []
+    for rel in RELEASES:
+        win = windows.get(rel)
+        if not win:
+            continue
+        w1 = dt.date.fromisoformat(win[0]) + dt.timedelta(days=7)
+        if w1 > today:
+            continue
+        jql = (f'issuetype = Epic AND status != Removed AND project in ({pkeys(PROJECTS)}) '
+               f'AND fixVersion WAS "{rel}" ON "{w1.isoformat()}" AND NOT fixVersion = "{rel}"')
+        try:
+            rows = []
+            for i in j.search(jql, W1_LEFT_FIELDS):
+                f = i["fields"]
+                teams = [t for t in (val(f.get("customfield_10040")) or []) if t]
+                tn = val(f.get("customfield_10098"))
+                if tn and tn not in teams:
+                    teams.append(tn)
+                rows.append({"k": i["key"], "p": i["key"].rsplit("-", 1)[0], "c": val(f.get("customfield_10094")), "tm": teams})
+            out[rel] = rows
+        except Exception as exc:
+            print(f"warning: epics that left {rel} after W1 not read: {type(exc).__name__}: {str(exc)[:200]}", flush=True)       # the build log only
+            failed.append(rel)
+    print(f"epics that left a release after its W1: " + ", ".join(f"{r} {len(v)}" for r, v in out.items()), flush=True)
+    return {"w1left": out, "w1leftFailed": failed}
+
+
+CHANGELOG_CACHE_VERSION = 2           # bump when analyse() changes what it returns: an older cache is then ignored
 CHANGELOG_CACHE_HOURS = 24            # a cache older than this is ignored (one full read a day, the same rhythm as the pull request feed)
 CHANGELOG_CACHE_OUT = BUILD_DIR / "changelog_cache.json"
 
@@ -1025,6 +1097,8 @@ def add_changelog(j, epics) -> None:
         m = results.get(e["k"])
         if m and "error" not in m:
             e["ad"] = m["ad"]
+            if m.get("iv"):
+                e["iv"] = m["iv"]
             if "edct" in m:
                 e["ip"], e["vl"], e["edct"], e["cal"] = m["ip"], m["vl"], m["edct"], m["cal"]
 
@@ -1199,13 +1273,14 @@ def fetch() -> dict:
     # looks at the keys and release names of the epics, which the chain never changes; the bugs are needed once, by `planning`, which waits for them. A failure in any of them
     # stops the build, as before; the pool is always joined first.
     previous = previous_prs()
-    with ThreadPoolExecutor(max_workers=6) as side:
+    with ThreadPoolExecutor(max_workers=7) as side:
         f_bugs = side.submit(timed, "bugs", pull_bugs, j)
         f_cfb = side.submit(timed, "cfb", collect_cfb, j)
         f_capz = side.submit(timed, "capitalization", collect_capitalization, j)
         f_win = side.submit(timed, "windows", fetch_windows, j)
         f_prod = side.submit(timed, "products", fetch_products, j)
         f_prs = side.submit(timed, "pull requests", collect_prs, j, epics, previous)
+        f_w1 = side.submit(timed, "w1 scope", collect_w1_left, j, f_win)
 
         timed("changelogs", add_changelog, j, epics)
         links = timed("links", collect_links, j, epics)
@@ -1215,7 +1290,7 @@ def fetch() -> dict:
         plan.update(timed("cx priority", collect_cx_priority, j, plan["hier"]))
         timed("nfr", collect_nfr, j, epics)
         capx = timed("capabilities", collect_capabilities, j, {e["cp"] for e in epics if e.get("cp")}, plan.get("hier"))
-        cfbx, capz, windows, products, prs = f_cfb.result(), f_capz.result(), f_win.result(), f_prod.result(), f_prs.result()
+        cfbx, capz, windows, products, prs, w1 = f_cfb.result(), f_capz.result(), f_win.result(), f_prod.result(), f_prs.result(), f_w1.result()
     if CHANGELOG_CACHE.new:
         CHANGELOG_CACHE_OUT.parent.mkdir(parents=True, exist_ok=True)
         CHANGELOG_CACHE_OUT.write_text(json.dumps(CHANGELOG_CACHE.dump(), separators=(",", ":")), encoding="utf-8")
@@ -1223,7 +1298,7 @@ def fetch() -> dict:
     return {"cfbx": cfbx, "cap": capz, **capx, "generated": dt.datetime.now().astimezone().isoformat(timespec="minutes"), **links, **plan,
             "jiraBase": os.environ["JIRA_BASE_URL"].rstrip("/"),
             "projects": PROJECTS, "releases": RELEASES, "current": CURRENT_RELEASE, "projRules": proj_rules(PROJECTS),
-            "windows": windows,
+            "windows": windows, **w1,
             "provisional": PROVISIONAL, "epics": epics, "bugs": bugs,
             "cfbAccount": CFB_ACCOUNT, "bugSince": BUG_SINCE, "bugsPulledAt": bugs_at,
             "productList": PRODUCTS, "products": products, "prs": prs}

@@ -778,3 +778,15 @@ def test_the_private_area_list_is_never_written_into_the_saved_payload(monkeypat
     monkeypatch.setattr(sys, "argv", ["build_dashboard.py", "--reuse"])
     assert bd.main() == 0
     assert len(saved) == 1 and "areas" not in saved[0] and "Owner" not in saved[0] and "cloud-1" in saved[0]
+
+
+def _hist(when, *items):
+    return {"created": when, "items": [{"fieldId": "fixVersions", "fromString": f, "toString": to} for f, to in items]}
+
+
+def test_release_intervals_keep_the_stretches_an_epic_was_in_a_release():
+    moved_and_back = [_hist("2026-10-20T10:00", ("27.1", None), (None, "27.2")), _hist("2026-11-03T10:00", ("27.2", None), (None, "27.1"))]
+    assert BD.release_intervals(moved_and_back, "2026-10-01", ["27.1"]) == {"27.1": [["2026-10-01", "2026-10-20"], ["2026-11-03", None]]}
+    assert BD.release_intervals([], "2026-10-01", ["27.1"]) == {}                                  # never changed: one stretch, `ad` has it
+    assert BD.release_intervals([_hist("2026-11-03T10:00", (None, "27.1"))], "2026-10-01", ["27.1"]) == {}     # added once: one stretch
+    assert BD.release_intervals([_hist("2026-10-10T10:00", ("27.1", None)), _hist("2026-11-03T10:00", (None, "27.1"))], "2026-10-01", ["27.1"]) == {"27.1": [["2026-10-01", "2026-10-10"], ["2026-11-03", None]]}
