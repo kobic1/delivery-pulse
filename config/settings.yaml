@@ -106,6 +106,8 @@ managerial_summary:
     CXWFM:
       - sampada.bhonsale@nice.com
       - noa.ayalon@nice.com
+      - sourabh.saxena@nice.com
+      - arpit.panchal@nice.com
   # custom_views — one recipient, own project list AND own rule list, sent as a single
   # combined message by its own run (--managerial-custom-views). These recipients are
   # NOT in subscribers_by_project, so they never get the full rollup as well.
