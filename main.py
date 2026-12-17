@@ -30,7 +30,7 @@ from src.ingestion.jira_client import JiraClient
 from src.ingestion.people_registry import PeopleRegistry
 from src.messaging.formatter import MessageFormatter
 from src.messaging.managerial_summary import ManagerialSummaryReporter
-from src.messaging.pr_waiting import fetch_headcount, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
+from src.messaging.pr_waiting import fetch_headcount, headcount_from_repo, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
 from src.models import JiraUser
 from src.rules.engine import RuleEngine
 from src.scheduler.runner import AlertScheduler
@@ -226,8 +226,9 @@ def build_managerial_reporter(
             ref=pr_cfg.get("data_ref", "data"),
             token=os.environ.get("PR_DATA_TOKEN"),
         )
-        # Headcount: live from the Otel Power BI model with a service principal. PR_HEADCOUNT_FILE is a
-        # local-testing override only; there is no stored snapshot.
+        # Headcount, freshest source first: the Otel Power BI model with a service principal (if configured),
+        # else the file the daily cloud refresh task writes (must be under 48 h old). PR_HEADCOUNT_FILE is a
+        # local-testing override only.
         headcount = None
         if data:
             if os.environ.get("PR_HEADCOUNT_FILE"):
@@ -237,6 +238,10 @@ def build_managerial_reporter(
                     os.environ.get("PBI_TENANT_ID"), os.environ.get("PBI_CLIENT_ID"),
                     os.environ.get("PBI_CLIENT_SECRET"), os.environ.get("PBI_DATASET_ID"),
                     os.environ.get("PBI_WORKSPACE_ID"),
+                ) or headcount_from_repo(
+                    pr_cfg.get("data_repo"), pr_cfg.get("headcount_ref", "claude/otel-headcount"),
+                    pr_cfg.get("headcount_file", "otel_wfm_headcount.json"),
+                    os.environ.get("PR_DATA_TOKEN"), int(pr_cfg.get("headcount_max_age_hours", 48)),
                 )
         if data and headcount:
             pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))

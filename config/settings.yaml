@@ -94,6 +94,9 @@ managerial_summary:
     days: 7
     data_repo: "kobic1/pr-dashboard-pipeline"
     data_ref: "data"
+    headcount_ref: "claude/otel-headcount"
+    headcount_file: "otel_wfm_headcount.json"
+    headcount_max_age_hours: 48
     dashboard_url: "https://claude.ai/artifact/XspUB2LPofPAhyMcFWZaMU"
   subscribers_by_project:
     PMN:

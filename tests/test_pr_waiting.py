@@ -44,3 +44,17 @@ def test_parse_headcount_reads_names_from_power_bi_answer():
     ]}]}]}
     assert parse_headcount(answer) == ["Ann Lee", "Bob Out"]
     assert fetch_headcount(None, None, None, None) is None   # no credentials -> no headcount
+
+
+def test_headcount_file_must_be_fresh(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from src.messaging import pr_waiting as m
+    def doc(hours):
+        t = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return {"fetched_at": t, "names": ["Ann Lee"]}
+    monkeypatch.setattr(m, "load_rows", lambda **k: doc(5))
+    assert m.headcount_from_repo("r", "b", "f", "t") == ["Ann Lee"]
+    monkeypatch.setattr(m, "load_rows", lambda **k: doc(60))
+    assert m.headcount_from_repo("r", "b", "f", "t") is None
+    monkeypatch.setattr(m, "load_rows", lambda **k: None)
+    assert m.headcount_from_repo("r", "b", "f", "t") is None

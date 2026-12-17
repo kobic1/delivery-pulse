@@ -30,7 +30,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -218,4 +218,23 @@ def fetch_headcount(tenant_id: str | None, client_id: str | None, client_secret:
         return names or None
     except Exception as exc:  # noqa: BLE001 - no headcount means no PR line, never a crash
         logger.warning("Otel headcount unavailable: %s", exc)
+        return None
+
+
+def headcount_from_repo(repo: str | None, ref: str, file: str, token: str | None,
+                        max_age_hours: int = 48) -> list[str] | None:
+    """Headcount written daily by the cloud refresh task. Ignored when older than
+    `max_age_hours`, so a stalled refresh drops the PR line instead of drifting from the dashboard."""
+    doc = load_rows(repo=repo, ref=ref, file=file, token=token)
+    try:
+        if not doc or not doc.get("names"):
+            return None
+        fetched = datetime.fromisoformat(str(doc["fetched_at"]).replace("Z", "+00:00"))
+        age_h = (datetime.now(timezone.utc) - fetched).total_seconds() / 3600
+        if age_h > max_age_hours:
+            logger.warning("Otel headcount is %.0f h old (limit %d h) - not used", age_h, max_age_hours)
+            return None
+        return [str(n) for n in doc["names"]]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Otel headcount file unreadable: %s", exc)
         return None
