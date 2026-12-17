@@ -48,6 +48,7 @@ jobs:
           JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
           TEAMS_FLOW_URL: ${{ secrets.TEAMS_FLOW_URL }}
           SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
+          PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}   # read-only, pipeline repo; line is omitted if unset
         run: |
           python main.py --managerial-summary --project PMN --project PMSTND
 
@@ -58,6 +59,7 @@ jobs:
           JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
           TEAMS_FLOW_URL: ${{ secrets.TEAMS_FLOW_URL }}
           SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
+          PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}   # read-only, pipeline repo; line is omitted if unset
         run: |
           python main.py --managerial-summary --project CXSUP --project CXWFM
 
