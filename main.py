@@ -245,7 +245,7 @@ def build_managerial_reporter(
                 )
         if data and headcount:
             pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))
-            logger.info("PR waiting counts: %s (data as of %s)", pr_waiting, data.get("asof"))
+            logger.info("PR waiting counts computed for %d project(s)", len(pr_waiting))   # no figures: the Actions log is public
         else:
             logger.warning("PR waiting data or WFM headcount unavailable - the PR line is omitted from the summary")
 
