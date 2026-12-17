@@ -49,8 +49,15 @@ class ManagerialSummaryReporter:
         custom_views: list[dict] | None = None,
         welcome_html: str | None = None,
         welcome_state_path: str = ".managerial_welcome.json",
+        pr_waiting: dict[str, int] | None = None,
+        pr_waiting_days: int = 7,
+        pr_dashboard_url: str | None = None,
     ):
         self._engine = engine
+        # Open PRs waiting more than N days, per project (None = data unavailable -> line omitted).
+        self._pr_waiting = pr_waiting or {}
+        self._pr_days = pr_waiting_days
+        self._pr_url = pr_dashboard_url
         self._custom_views = [v for v in (custom_views or []) if v.get("recipient")]
         # One-time welcome for views flagged `welcome: true`. Kept in its own file (not
         # the daily guard's) so CI can persist it between runs without side effects.
@@ -88,6 +95,10 @@ class ManagerialSummaryReporter:
                 self._engine._project_filter or []
             )
             subscribers = {self._override: (self._override.split("@")[0], projects)}
+        if self._override and len(subscribers) > 1:
+            # A sample goes out as ONE message covering every project, not one per subscriber.
+            all_projects = sorted({p for _, ps in subscribers.values() for p in ps})
+            subscribers = {self._override: (self._override.split("@")[0], all_projects)}
         if not subscribers:
             logger.warning("Managerial summary: no subscribers configured — nothing to send")
             return {"subscribers": 0, "sent": 0, "failed": 0, "alerts_total": 0}
@@ -113,7 +124,7 @@ class ManagerialSummaryReporter:
                 logger.info("Managerial summary already sent to %s today — skipping (use --force to re-send)", email)
                 continue
             target = self._override or email
-            html = self._build_html(name, projects, by_project, rule_lookup, date_str)
+            html = self._build_html(name, projects, by_project, rule_lookup, date_str, show_prs=True)
             ok = self._sender.send({"message": html}, recipient_email=target)
             if ok:
                 stats["sent"] += 1
@@ -162,7 +173,9 @@ class ManagerialSummaryReporter:
             }
             person = self._registry.find_by_email(email)
             name = person.display_name if person else email.split("@")[0].replace(".", " ").title()
-            html = self._build_html(name, projects, view_matches, rule_lookup, date_str)
+            html = self._build_html(
+                name, projects, view_matches, rule_lookup, date_str, show_prs=bool(view.get("pr_waiting"))
+            )
             target = self._override or email
             self._maybe_send_welcome(view, email, target)
             if self._sender.send({"message": html}, recipient_email=target):
@@ -281,7 +294,21 @@ class ManagerialSummaryReporter:
     # HTML
     # ------------------------------------------------------------------
 
-    def _build_html(self, name, projects, by_project, rule_lookup, date_str) -> str:
+    def _pr_line(self, proj: str) -> str:
+        n = self._pr_waiting.get(proj)
+        if n is None:
+            return ""
+        link = (
+            f' &nbsp;·&nbsp; <a href="{self._pr_url}">Open the PR dashboard</a> '
+            f"<small>(filter: Status = Open, Open over {self._pr_days} d)</small>"
+            if self._pr_url else ""
+        )
+        return (
+            f"<p>🔀 <strong>{n}</strong> open pull request{'' if n == 1 else 's'} "
+            f"waiting more than {self._pr_days} days{link}</p>"
+        )
+
+    def _build_html(self, name, projects, by_project, rule_lookup, date_str, show_prs: bool = False) -> str:
         sub_total = sum(
             len(ms) for p in projects for ms in by_project.get(p, {}).values()
         )
@@ -297,6 +324,8 @@ class ManagerialSummaryReporter:
             rules_in = by_project.get(proj, {})
             proj_total = sum(len(ms) for ms in rules_in.values())
             parts.append(f"<h2>📁 {proj} — {proj_total} alert(s)</h2>")
+            if show_prs:
+                parts.append(self._pr_line(proj))
 
             if not rules_in:
                 parts.append("<p>✅ No live alerts today.</p><hr/>")

@@ -30,6 +30,7 @@ from src.ingestion.jira_client import JiraClient
 from src.ingestion.people_registry import PeopleRegistry
 from src.messaging.formatter import MessageFormatter
 from src.messaging.managerial_summary import ManagerialSummaryReporter
+from src.messaging.pr_waiting import load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
 from src.models import JiraUser
 from src.rules.engine import RuleEngine
 from src.scheduler.runner import AlertScheduler
@@ -214,6 +215,30 @@ def build_managerial_reporter(
         issue_type_filter=alerting_cfg.get("issue_types") or None,
     )
 
+    pr_cfg = ms_cfg.get("pr_waiting", {}) or {}
+    pr_waiting = None
+    if pr_cfg.get("enabled"):
+        # Runs entirely on GitHub: the dashboard's data file is read from the private
+        # pipeline repo with a read-only token (PR_DATA_TOKEN). PR_ROWS_FILE is only a local override.
+        data = load_pr_rows(
+            path=os.environ.get("PR_ROWS_FILE"),
+            repo=pr_cfg.get("data_repo"),
+            ref=pr_cfg.get("data_ref", "data"),
+            token=os.environ.get("PR_DATA_TOKEN"),
+        )
+        headcount = load_pr_rows(
+            path=os.environ.get("PR_HEADCOUNT_FILE"),
+            repo=pr_cfg.get("data_repo"),
+            ref=pr_cfg.get("data_ref", "data"),
+            file=pr_cfg.get("headcount_file", "otel_wfm_headcount.json"),
+            token=os.environ.get("PR_DATA_TOKEN"),
+        ) if data else None
+        if data and headcount:
+            pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))
+            logger.info("PR waiting counts: %s (data as of %s)", pr_waiting, data.get("asof"))
+        else:
+            logger.warning("PR waiting data or WFM headcount unavailable - the PR line is omitted from the summary")
+
     return ManagerialSummaryReporter(
         engine=engine,
         formatter=formatter,
@@ -229,6 +254,9 @@ def build_managerial_reporter(
         custom_views=custom_views if custom_views_only else None,
         welcome_html=ms_cfg.get("custom_view_welcome"),
         welcome_state_path=alerting_cfg.get("managerial_welcome_file", ".managerial_welcome.json"),
+        pr_waiting=pr_waiting,
+        pr_waiting_days=int(pr_cfg.get("days", 7)),
+        pr_dashboard_url=pr_cfg.get("dashboard_url"),
     )
 
 

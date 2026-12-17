@@ -87,6 +87,15 @@ managerial_summary:
   timezone: "UTC"
   # Only include Live rules at or above this severity (high | medium | low).
   min_severity: "low"
+  # Open pull requests waiting more than N days, per project (same logic as the PR dashboard).
+  # Data comes from the private pipeline repo's data branch, read on GitHub with PR_DATA_TOKEN.
+  pr_waiting:
+    enabled: true
+    days: 7
+    data_repo: "kobic1/pr-dashboard-pipeline"
+    data_ref: "data"
+    headcount_file: "otel_wfm_headcount.json"
+    dashboard_url: "https://claude.ai/artifact/XspUB2LPofPAhyMcFWZaMU"
   subscribers_by_project:
     PMN:
       - kobi.cohen@nice.com

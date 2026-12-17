@@ -1,0 +1,158 @@
+"""Open pull requests waiting more than N days, per Jira project.
+
+Mirrors the logic of the "Pull requests per developer" dashboard so the number in the
+management view matches what a manager sees when they open it:
+
+  * a PR is "waiting" when it is still open and was created more than N calendar days ago
+    (age = today - created date);
+  * the window is the last 90 days (PRs created in it);
+  * a developer is listed only when their name is in the WFM R&D headcount (Otel) - the page's
+    "WFM org" rule; automation accounts keep their own rule and are not filtered by it;
+  * a project maps to a dashboard Product (PRODUCT_PROJECTS) and the PRs counted are those of
+    the developers placed under that Product (team membership, narrowed to one product when
+    over 85% of a developer's Jira-keyed PRs belong to it);
+  * a developer is listed only when at least 10% of their PRs are in the Product's Jira
+    project(s), in the period or across the whole data window.
+
+Not applied: the Roles filter, which is off by default on the page.
+
+Read-only. When the PR data or the headcount is unavailable the caller omits the line rather
+than show a number that would not match the dashboard.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import re
+import unicodedata
+import urllib.request
+from collections import Counter
+from datetime import date, timedelta
+
+logger = logging.getLogger(__name__)
+
+PRODUCT_PROJECTS = {
+    "CXone Coaching": ["CXCO"],
+    "CXone Supervisor": ["CXSUP"],
+    "CXone WFM": ["CXWFM"],
+    "EEM": ["EEM"],
+    "Performance Management": ["PMN"],
+    "Workforce Management (IEX Integrated)": ["WFM"],
+    "Enhanced Strategic Planner": ["ESP"],
+    "WFM Integrations": ["CXINT", "INT"],
+}
+_BOT = re.compile(r"jenkins|dependabot|renovate|\[bot\]|github-actions", re.I)
+WINDOW_DAYS = 90
+MIN_IN = 0.10
+ALLOCATION = 0.85
+
+
+def norm_name(s: str | None) -> str:
+    """Same normalisation as the page: no accents, case or punctuation."""
+    t = unicodedata.normalize("NFKD", str(s or ""))
+    t = "".join(c for c in t if " " <= c <= "~").lower()
+    return re.sub(r"[^a-z]+", " ", t).strip()
+
+
+def load_rows(path: str | None = None, repo: str | None = None, ref: str = "data",
+              file: str = "artifact_rows.json", token: str | None = None):
+    """Load a JSON file from a local path, or from a GitHub repo branch (read with a token)."""
+    try:
+        if path:
+            with open(path) as f:
+                return json.load(f)
+        if repo and token:
+            req = urllib.request.Request(
+                f"https://api.github.com/repos/{repo}/contents/{file}?ref={ref}",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github.raw"},
+            )
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.load(resp)
+    except Exception as exc:  # noqa: BLE001 - any failure means "no data", never a crash
+        logger.warning("PR data unavailable: %s", exc)
+    return None
+
+
+def waiting_by_project(data: dict, headcount: list[str] | None, days: int = 7,
+                       today: date | None = None) -> dict[str, int] | None:
+    """{project key: number of open PRs older than `days`} for every project with a Product.
+    Returns None when there is no headcount (the numbers would not match the dashboard)."""
+    if not headcount:
+        return None
+    hc = {norm_name(n) for n in headcount}
+    today = today or date.fromisoformat(data["asof"])
+    start = today - timedelta(days=WINDOW_DAYS - 1)
+    projects, products = data["projects"], data["products"]
+
+    def keys(mask: int) -> list[str]:
+        return [p for i, p in enumerate(projects) if mask & (1 << i)]
+
+    k2p = {k: p for p, ks in PRODUCT_PROJECTS.items() for k in ks}
+    team_product = [t[1] for t in data.get("teams", [])]
+
+    # People: accounts with the same name are one developer.
+    canon: dict[str, dict] = {}
+    pidx = []
+    for login, name, _mask, teams, _role in data["people"]:
+        k = (name or login).strip().lower()
+        m = canon.setdefault(k, {"login": login, "name": name, "ts": set(), "bot": True})
+        m["ts"] |= set(teams if isinstance(teams, list) else [])
+        m["bot"] = m["bot"] and bool(_BOT.search(login) or _BOT.search(name or ""))
+        pidx.append(m)
+    for m in canon.values():
+        m["prods"] = {team_product[t] for t in m["ts"] if team_product[t] is not None}
+
+    # Product allocation (85% rule), over all data.
+    playvox = products.index("Playvox") if "Playvox" in products else -1
+    tally: dict[int, list] = {}
+    for r in data["rows"]:
+        m = pidx[r[0]]
+        if m["bot"]:
+            continue
+        ps = {k2p[k] for k in keys(r[7] & ~(r[8] or 0)) if k in k2p}
+        if not ps:
+            continue
+        e = tally.setdefault(id(m), [m, 0, Counter()])
+        e[1] += 1
+        for p in ps:
+            e[2][p] += 1 / len(ps)
+    for m, n, by in tally.values():
+        if playvox in m["prods"] or not by:
+            continue
+        top, best = by.most_common(1)[0]
+        if top in products and best / n > ALLOCATION:
+            m["prods"] = {products.index(top)}
+
+    out: dict[str, int] = {}
+    for pname, pkeys in PRODUCT_PROJECTS.items():
+        if pname not in products:
+            continue
+        pi = products.index(pname)
+        members = [
+            r for r in data["rows"]
+            if pi in pidx[r[0]]["prods"]
+            and (pidx[r[0]]["bot"] or norm_name(pidx[r[0]]["name"] or pidx[r[0]]["login"]) in hc)
+        ]
+        period = [r for r in members if start <= date.fromisoformat(r[2]) <= today]
+
+        def share(rows):
+            tot, inn = Counter(), Counter()
+            for r in rows:
+                login = pidx[r[0]]["login"]
+                tot[login] += 1
+                if any(k in pkeys for k in keys(r[7] & ~(r[8] or 0))):
+                    inn[login] += 1
+            return tot, inn
+
+        tot, inn = share(period)
+        tw, iw = share(members)
+        keep = {l for l in tot if inn[l] / tot[l] >= MIN_IN or iw[l] / tw[l] >= MIN_IN}
+        n = sum(
+            1 for r in period
+            if r[4] == 0 and pidx[r[0]]["login"] in keep and (today - date.fromisoformat(r[2])).days > days
+        )
+        for k in pkeys:
+            out[k] = n
+    return out

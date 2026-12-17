@@ -1,0 +1,35 @@
+from datetime import date
+
+from src.messaging.pr_waiting import norm_name, waiting_by_project
+
+
+def _data():
+    # projects bit0=PMN; two people in team 0 -> product 0 (Performance Management)
+    return {
+        "asof": "2026-12-17",
+        "projects": ["PMN"],
+        "products": ["Performance Management"],
+        "teams": [["Team", 0]],
+        "people": [["a", "Ann Lee", 1, [0], "d"], ["b", "Bob Out", 1, [0], "d"], ["jenkins", "Jenkins", 0, [0], ""]],
+        "repos": ["r"],
+        # [person, repo, created, closed, state(0=open), title, num, projMask, infMask]
+        "rows": [
+            [0, 0, "2026-12-01", None, 0, "old open", 1, 1, 0],      # counts
+            [0, 0, "2026-12-14", None, 0, "recent open", 2, 1, 0],   # too new
+            [0, 0, "2026-12-01", "2026-12-02", 1, "merged", 3, 1, 0],  # not open
+            [1, 0, "2026-12-01", None, 0, "not in headcount", 4, 1, 0],
+        ],
+    }
+
+
+def test_counts_old_open_prs_of_headcount_only():
+    assert waiting_by_project(_data(), ["Ann Lee"], days=7)["PMN"] == 1
+
+
+def test_no_headcount_means_no_numbers():
+    assert waiting_by_project(_data(), None) is None
+    assert waiting_by_project(_data(), []) is None
+
+
+def test_name_normalisation_matches_page():
+    assert norm_name("Zoë  O'Neil-Smith") == "zoe o neil smith"
