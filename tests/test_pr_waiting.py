@@ -26,9 +26,9 @@ def test_counts_old_open_prs_of_headcount_only():
     assert waiting_by_project(_data(), ["Ann Lee"], days=7)["PMN"] == 1
 
 
-def test_no_headcount_means_no_numbers():
-    assert waiting_by_project(_data(), None) is None
-    assert waiting_by_project(_data(), []) is None
+def test_without_headcount_the_org_rule_is_skipped():
+    assert waiting_by_project(_data(), None)["PMN"] == 2   # Ann and Bob both counted
+    assert waiting_by_project(_data(), [])["PMN"] == 2
 
 
 def test_name_normalisation_matches_page():

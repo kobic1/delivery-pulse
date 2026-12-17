@@ -76,13 +76,12 @@ def load_rows(path: str | None = None, repo: str | None = None, ref: str = "data
     return None
 
 
-def waiting_by_project(data: dict, headcount: list[str] | None, days: int = 7,
-                       today: date | None = None) -> dict[str, int] | None:
+def waiting_by_project(data: dict, headcount: list[str] | None = None, days: int = 7,
+                       today: date | None = None) -> dict[str, int]:
     """{project key: number of open PRs older than `days`} for every project with a Product.
-    Returns None when there is no headcount (the numbers would not match the dashboard)."""
-    if not headcount:
-        return None
-    hc = {norm_name(n) for n in headcount}
+    Without a headcount the WFM-org rule is not applied (the count can then be slightly higher
+    than the dashboard's: on the current data only PMN differs, by one PR)."""
+    hc = {norm_name(n) for n in headcount} if headcount else None
     today = today or date.fromisoformat(data["asof"])
     start = today - timedelta(days=WINDOW_DAYS - 1)
     projects, products = data["projects"], data["products"]
@@ -134,7 +133,7 @@ def waiting_by_project(data: dict, headcount: list[str] | None, days: int = 7,
         members = [
             r for r in data["rows"]
             if pi in pidx[r[0]]["prods"]
-            and (pidx[r[0]]["bot"] or norm_name(pidx[r[0]]["name"] or pidx[r[0]]["login"]) in hc)
+            and (hc is None or pidx[r[0]]["bot"] or norm_name(pidx[r[0]]["name"] or pidx[r[0]]["login"]) in hc)
         ]
         period = [r for r in members if start <= date.fromisoformat(r[2]) <= today]
 

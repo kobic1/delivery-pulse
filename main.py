@@ -243,11 +243,11 @@ def build_managerial_reporter(
                     pr_cfg.get("headcount_file", "otel_wfm_headcount.json"),
                     os.environ.get("PR_DATA_TOKEN"), int(pr_cfg.get("headcount_max_age_hours", 48)),
                 )
-        if data and headcount:
+        if data:
             pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))
             logger.info("PR waiting counts computed for %d project(s)", len(pr_waiting))   # no figures: the Actions log is public
         else:
-            logger.warning("PR waiting data or WFM headcount unavailable - the PR line is omitted from the summary")
+            logger.warning("PR waiting data unavailable - the PR line is omitted from the summary")
 
     return ManagerialSummaryReporter(
         engine=engine,
