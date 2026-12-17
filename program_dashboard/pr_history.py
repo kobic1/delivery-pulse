@@ -4,7 +4,7 @@ The pull request section (`prs`, see pr_aging.py) is rebuilt every few hours and
 calendar week (Monday start, the week of the dashboard's Week view) inside that same section, as `prs.history`, so it travels with the `prs.json` the build already
 carries from one run to the next. Nothing else is stored or read: no new file, no new workflow step.
 
-A record keeps, for the pull requests that were open with activity in the last `activeDays` days when the week's LAST build ran:
+A record keeps, for the pull requests that were open when the week's LAST build ran (any age, since 2026-12-17; earlier records and the rebuilt weeks counted only those with activity in the last `activeDays` days):
   d  the day of that build (the page counts business days up to it)
   g  the distinct (Jira projects, releases, teams) combinations, so the page can apply its Projects, Release and Teams filters exactly as it does to today's list
   e  one [group index, ready-for-review day] pair per pull request still open at the end of the week
@@ -41,13 +41,12 @@ def snapshot(section: dict) -> dict | None:
     asof = _day(section.get("at"))
     if asof is None:
         return None
-    active = int(section.get("activeDays") or 14)
     groups: dict[tuple, int] = {}
     entries = []
     no_team = False
     for x in section["list"]:
-        ra, up = _day(x.get("ra")), _day(x.get("up"))
-        if ra is None or up is None or (asof - up).days > active or not isinstance(x.get("rl"), list):
+        ra = _day(x.get("ra"))
+        if ra is None or not isinstance(x.get("rl"), list):
             continue
         key = (tuple(sorted(x.get("pj") or [])), tuple(sorted(x.get("rl") or [])), tuple(sorted(x.get("tm") or [])))
         if not key[0]:

@@ -110,7 +110,7 @@ def oracle_record(rec, hol, projects=None, release="27.1", teams=None):
 def live_counts(data, hol, projects=None, release="27.1", teams=None):
     now, n, e7, o3 = PC.asof(data), 0, 0, 0
     for x in data["prs"]["list"]:
-        if not [p for p in x["pj"] if projects is None or p in projects] or release not in x["rl"] or (now - dt.date.fromisoformat(x["up"])).days > PC.ACTIVE:
+        if not [p for p in x["pj"] if projects is None or p in projects] or release not in x["rl"]:
             continue
         if teams and not any(t in teams for t in (x["tm"] or ["(No Team)"])):
             continue

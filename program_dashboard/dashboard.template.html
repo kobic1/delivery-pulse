@@ -1838,7 +1838,7 @@ function prLiveCounts() {              // {off} when the live list cannot be use
   if (!P || P.unavailable || !Array.isArray(P.list) || P.releasesUnavailable || P.list.some(x => !Array.isArray(x.rl))) return {off: "none"};
   if (!Array.isArray(P.closedWeek)) return {off: "closed"};
   if (state.teams.size && (P.list.some(x => !Array.isArray(x.tm)) || P.closedWeek.some(x => !Array.isArray(x.tm)))) return {off: "team"};
-  const act = P.activeDays || 14, now = asOfDay(), mine = P.list.filter(x => prPickGroup(x.pj, x.rl, x.tm || []) && daysSince(x.up) <= act), c = prCount(mine.map(x => x.ra), now, P.closedWeek.filter(x => prPickGroup(x.pj, x.rl, x.tm || [])).length), rv = {};
+  const act = P.activeDays || 14, now = asOfDay(), mine = P.list.filter(x => prPickGroup(x.pj, x.rl, x.tm || []) ), c = prCount(mine.map(x => x.ra), now, P.closedWeek.filter(x => prPickGroup(x.pj, x.rl, x.tm || [])).length), rv = {};
   mine.filter(x => Math.floor((now - utc(x.ra)) / DAY) >= PR_WAIT).forEach(x => { rv[x.rv] = (rv[x.rv] || 0) + 1; });
   return {...c, rv};
 }
@@ -1911,13 +1911,13 @@ function renderPrTrend() {
   cap.innerHTML = defs(howBody({id: "pr",
     bl: `Use this to see whether pull requests waiting ${E} or more days are becoming more or less common. The line is their share of the week's pull requests; the columns are how many.`,
     defs: [
-      ["In the week", `open and ready for review at some time in the week, so also the ones closed or merged in it, counted in the week they close. Not a draft, naming a Jira issue of a selected project and release, with activity in the last ${act} days (for a closed one, the ${act} days before it closed).`],
+      ["In the week", `open and ready for review at some time in the week, so also the ones closed or merged in it, counted in the week they close. Not a draft, naming a Jira issue of a selected project and release, however long ago anyone touched it (the same population as Needs Attention).`],
       [`Waiting ${E}+ days`, `still open at the end of the week and ${E} or more calendar days since it was marked ready for review, counted to the day the data was taken. Reviews and approvals do not stop the count. Needs Attention counts business days and lists pull requests over ${L} business days.`],
       ["Share", `waiting ${E}+ days divided by all in the week, as a percentage. None is shown for fewer than ${MIN_N} in the week. n= under a point is that count.`],
-      ["Weekly snapshot", `one is kept per week, the last read of the week. A Month or Quarter point is the last snapshot inside it, not an average or sum. The running ${noun} is live: the pull requests open now, plus the ones closed in the last 7 days. Weeks before the first live read were rebuilt from GitHub history, with release and team as of today and activity approximate.`]
+      ["Weekly snapshot", `one is kept per week, the last read of the week. A Month or Quarter point is the last snapshot inside it, not an average or sum. The running ${noun} is live: the pull requests open now, plus the ones closed in the last 7 days. Weeks before the first live read were rebuilt from GitHub history, with release and team as of today and activity approximate. Until 17 Dec 2026 a pull request counted only with activity in the last ${act} days, so points before that date are lower than the same week would be now.`]
     ],
-    left: `Not counted in either number: drafts (also a pull request closed as a draft), bots, pull requests labelled do-not-review or wip, pull requests with no activity in the last ${act} days, and one closed after ${act} days with no activity.`,
-    know: `Follows Projects, Release and Teams; Group By sets the period. Past points use the projects, releases and teams recorded at the time, so compare points only under one selection. A pull request that closes stays in its week's total, so merging quickly never raises the share, and closing one that waited lowers it. Read the count and n= with it. A period with no snapshot shows a dash and breaks the line, never zero. * and the dashed outline mark the running ${noun}. n<5 under a column marks a count under 5. A search on GitHub shows more, because it also includes drafts, bots and pull requests with no recent activity.`}));
+    left: `Not counted in either number: drafts (also a pull request closed as a draft), bots, pull requests labelled do-not-review or wip. There is no activity window: old pending reviews count.`,
+    know: `Follows Projects, Release and Teams; Group By sets the period. Past points use the projects, releases and teams recorded at the time, so compare points only under one selection. A pull request that closes stays in its week's total, so merging quickly never raises the share, and closing one that waited lowers it. Read the count and n= with it. A period with no snapshot shows a dash and breaks the line, never zero. * and the dashed outline mark the running ${noun}. n<5 under a column marks a count under 5. A search on GitHub shows more, because it also includes drafts, bots and pull requests with no Jira key.`}));
 }
 
 // ---------------------------------------------------------------- burnup

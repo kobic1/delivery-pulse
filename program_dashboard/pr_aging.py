@@ -190,15 +190,17 @@ def reduce_nodes(nodes: list, keys, org: str = ORG) -> tuple[list, dict]:
     return out, cnt
 
 
-def closed_in_pipe(created_at: str, events: list, closed_ts: str, was_draft: bool) -> bool:
-    """Was a pull request that was closed or merged at `closed_ts` part of the week's pipe: ready for review (not a draft when it closed) and active in the ACTIVE_DAYS days before it closed?
-    `events` is [(timestamp, is_close)] of its timeline (any order; the end of the list is enough). The close itself is not activity, so a clean-up that closes a pull request nobody
-    touched for weeks does not count as one that was in the pipe."""
+def closed_in_pipe(created_at: str, events: list, closed_ts: str, was_draft: bool, active_days: int | None = None) -> bool:
+    """Was a pull request that was closed or merged at `closed_ts` part of the week's pipe: ready for review (not a draft when it closed). Since 2026-12-17 there is no activity window
+    (owner decision): a pull request nobody touched for weeks that is closed in a clean-up was waiting, so it counts. With `active_days` (the history backfill, which rebuilds the weeks
+    recorded under the old rule) it must also have had activity in the `active_days` days before it closed. `events` is [(timestamp, is_close)] of its timeline; the close itself is not activity."""
     if was_draft:
         return False
+    if active_days is None:
+        return True
     before = [t for t, is_close in events if not is_close and t <= closed_ts] + [created_at]
     last = day_il(max(before))
-    return (dt.date.fromisoformat(day_il(closed_ts)) - dt.date.fromisoformat(last)).days <= ACTIVE_DAYS
+    return (dt.date.fromisoformat(day_il(closed_ts)) - dt.date.fromisoformat(last)).days <= active_days
 
 
 CLOSED_FIELDS = """number title createdAt closedAt isDraft headRefName bodyText

@@ -378,7 +378,7 @@ def test_without_a_usable_earlier_list_or_after_24_hours_everything_is_read_agai
     fake = Fake({" PMN in:": nodes})
     res = P.collect(KEYS, tok="t", post=fake, sleep=lambda s: None, previous=earlier(fullAt="2026-11-15T10:00+00:00"), now=NOW)
     assert res["mode"] == "full" and res["fullAt"] == res["at"] and res["kept"] == 3
-    assert all("draft:false" in c["q"] for c in fake.calls if " closed:" not in c["q"]), "the full read is the open, non-draft search of the last 14 days"
+    assert all("draft:false" in c["q"] for c in fake.calls if " closed:" not in c["q"]), "the full read is the open, non-draft search of every age"
     res = P.collect(KEYS, tok="t", post=Fake({" PMN in:": nodes}), sleep=lambda s: None)
     assert res["mode"] == "full" and res["fullAt"] == res["at"]
 
@@ -394,19 +394,20 @@ def closed_node(n, created, closed, events=(), draft=False, title=None):
             "repository": {"name": "svc"}, "labels": {"nodes": []}, "timelineItems": {"nodes": ev}}
 
 
-def test_a_pull_request_closed_this_week_is_in_the_pipe_only_if_it_was_ready_and_active():
+def test_a_pull_request_closed_this_week_is_in_the_pipe_if_it_was_ready_however_long_it_sat():
     active = closed_node(1, "2026-11-20T08:00:00Z", "2026-12-02T10:00:00Z", ["2026-12-01T09:00:00Z"])
     idle = closed_node(2, "2026-10-01T08:00:00Z", "2026-12-02T10:00:00Z")                   # nothing for two months, then closed: a clean-up
     draft = closed_node(3, "2026-11-30T08:00:00Z", "2026-12-02T10:00:00Z", draft=True)
     nokey = closed_node(4, "2026-11-30T08:00:00Z", "2026-12-02T10:00:00Z", title="no key")
     got = P.reduce_closed([active, idle, draft, nokey], KEYS)
-    assert [x["pj"] for x in got] == [["PMN"]] and got[0]["ik"] == ["PMN-1"]
+    assert [x["pj"] for x in got] == [["PMN"], ["PMN"]] and got[0]["ik"] == ["PMN-1"] and got[1]["ik"] == ["PMN-2"], "the idle one counts too: no activity window, a clean-up of a stale pull request was waiting"
     assert set(got[0]) == {"pj", "ik"}, "nothing that identifies the pull request is kept"
 
 
-def test_the_close_itself_is_not_activity():
-    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False) is False
-    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-11-25T10:00:00Z", False), ("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False) is True
+def test_the_close_itself_is_not_activity_only_under_the_old_window():
+    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False) is True, "no activity window: a clean-up of a stale pull request counts"
+    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False, 14) is False, "the history backfill keeps the 14-day rule"
+    assert P.closed_in_pipe("2026-10-01T08:00:00Z", [("2026-11-25T10:00:00Z", False), ("2026-12-02T10:00:00Z", True)], "2026-12-02T10:00:00Z", False, 14) is True
     assert P.closed_in_pipe("2026-11-30T08:00:00Z", [], "2026-12-02T10:00:00Z", True) is False
 
 
