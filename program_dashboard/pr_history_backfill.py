@@ -211,7 +211,7 @@ def closed_in_week(node: dict, evs: list, sunday: dt.date) -> bool:
                 draft = False
             elif k == "DRAFT":
                 draft = True
-    return PRA.closed_in_pipe(node["createdAt"], [(t, k == "CLOSED") for t, k in evs], close_ts, bool(draft))
+    return PRA.closed_in_pipe(node["createdAt"], [(t, k == "CLOSED") for t, k in evs], close_ts, bool(draft), PRA.ACTIVE_DAYS)      # the weeks it rebuilds were recorded under the 14-day rule
 
 
 def build(nodes: list, days: list, keys, search) -> dict:

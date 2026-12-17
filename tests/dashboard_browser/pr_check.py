@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Needs Attention rule "Pull Requests Open More Than 3 Business Days".
 
-The rule: an open pull request that names a Jira key of a selected project, with some activity in the last 14 days, and more than 3 business days since it was marked ready for review.
+The rule: an open pull request that names a Jira key of a selected project, however long ago anyone touched it (no activity window since 2026-12-17: old pending reviews are listed), and more than 3 business days since it was marked ready for review.
 Business days are Sunday to Thursday, Israeli public holidays left out (the same count as Epics in Validation). 7 business days or more is an escalation (a red flag, not a second group).
 
 The fixture is fictitious. Every pull request below is placed by the number of business days it has waited, recounted here day by day (the holiday list is read from the page: it is data, the counting is not):
   PMN: 2 days (under the limit) | 3 days (exactly the limit: no row, the rule says MORE than 3) | 4 days | 7 days (escalation) | 12 days (escalation)
-  PMN, 6 days, last activity 15 days ago (no row: inactive) | PMN, 6 days, last activity exactly 14 days ago (row: the window is 14 days) | PMN and CXCO together, 5 days (one row, whichever of the two is selected)
+  PMN, 6 days, last activity 15 days ago (row: no activity window, old pending reviews count) | PMN, 6 days, last activity exactly 14 days ago (row) | PMN and CXCO together, 5 days (one row, whichever of the two is selected)
   CXSUP 5 days | CXWFM 9 days (escalation), checks failing, changes requested.
 Asserted: which rows, their order (waiting longest first), the row text, the hover (rule, value, limit, source), the link (to GitHub, never to Jira), the accessible label, the second line (project, review state, checks), the group and its summary chip,
 the Projects filter (a pull request that names two projects is one row), the Teams filter (the team of the issue a pull request names; one naming no team is (No Team); the summary counts those left out), a feed that could not be read (a notice, never an empty group), a feed that was not refreshed, a payload with no feed,
@@ -30,7 +30,7 @@ from kit import ctx, T                                                          
 
 SUITE = kit.Suite("Delivery Pulse pull requests waiting")
 LIMIT, ESCALATE, ACTIVE = 3, 7, 14
-SOURCE = "owner-supplied (the PR aging alert skill); only pull requests with activity in the last 14 days, owner decision 2026-11-15"
+SOURCE = "owner-supplied (the PR aging alert skill); no activity window: old pending reviews are listed too (owner decision 2026-12-17)"
 
 
 def asof(data) -> dt.date:
@@ -85,7 +85,7 @@ def oracle(data, hol, projects=None, release="27.1"):
     now, out = asof(data), []
     for x in data["prs"]["list"]:
         sel = [p for p in x["pj"] if projects is None or p in projects]
-        if not sel or release not in x["rl"] or (now - dt.date.fromisoformat(x["up"])).days > ACTIVE:
+        if not sel or release not in x["rl"]:
             continue
         bd = bdays(dt.date.fromisoformat(x["ra"]), now, hol)
         if bd > LIMIT:
@@ -135,16 +135,16 @@ def load(url, set_state=""):
     return ch.js(READ)
 
 
-@SUITE.test("only_a_pull_request_over_the_limit_and_active_in_14_days_has_a_row_waiting_longest_first")
+@SUITE.test("only_a_pull_request_over_the_limit_has_a_row_however_old_its_last_activity_waiting_longest_first")
 def _(t: T):
     url, data, hol = page()
     want = oracle(data, hol)
-    t.check([w[0] for w in want] == ["svc-bravo#105", "svc-charlie#110", "svc-bravo#104", "svc-alpha#107", "svc-alpha#108", "svc-charlie#109", "svc-delta#113", "svc-alpha#103"],
+    t.check([w[0] for w in want] == ["svc-bravo#105", "svc-charlie#110", "svc-bravo#104", "svc-alpha#106", "svc-alpha#107", "svc-alpha#108", "svc-charlie#109", "svc-delta#113", "svc-alpha#103"],
             f"the fixture does not hold the cases it aims at: {[w[:3] for w in want]}")
     r = load(url)
     t.check([x["key"] for x in r["rows"]] == [w[0] for w in want], f"rows {[x['key'] for x in r['rows']]}, expected {[w[0] for w in want]}")
     t.check("svc-alpha#102" not in [x["key"] for x in r["rows"]], "exactly 3 business days is a row: the rule says MORE than 3")
-    t.check("svc-alpha#106" not in [x["key"] for x in r["rows"]] and "svc-alpha#107" in [x["key"] for x in r["rows"]], "the 14-day activity window is not 'last activity at most 14 days ago'")
+    t.check("svc-alpha#106" in [x["key"] for x in r["rows"]], "a pull request nobody touched for 15 days (an old pending review) has no row")
     t.check(r["name"] == "Pull Requests Open More Than 3 Business Days" and r["count"] == str(len(want)), f"group {r['name']!r} count {r['count']!r}")
     t.check(r["sev"] == "Medium", f"severity {r['sev']!r}")
     t.check(r["chip"] and r["chip"].startswith(str(len(want))) and "Pull Requests Open More Than 3 Business Days" in r["chip"], f"summary chip {r['chip']!r}")
@@ -164,7 +164,7 @@ def _(t: T):
         cal = (now - dt.date.fromisoformat(rec["ra"])).days
         t.check(x["text"] == f"{cal} calendar days since ready for review (limit 3 business days{', escalation at 7' if esc else ''})", f"{key}: row text {x['text']!r}")
         t.check(f"{cal} calendar days ({bd} business days) since {rec['ra']}; last activity {rec['up']}; limit 3 business days ({SOURCE})." in x["tip"], f"{key}: hover {x['tip']!r}")
-        t.check("Open pull request that has waited longer than the limit since it was marked ready for review" in x["tip"] and "with activity in the last 14 days" in x["tip"], f"{key}: the rule is not in the hover")
+        t.check("Open pull request that has waited longer than the limit since it was marked ready for review" in x["tip"] and "however long ago anyone touched it" in x["tip"], f"{key}: the rule is not in the hover")
         t.check(x["href"] == f"https://github.com/example-org/{rec['r']}/pull/{rec['n']}", f"{key}: the link goes to {x['href']!r}")
         t.check(x["aria"] == f"{rec['r']} pull request {rec['n']}, {rec['t']}, {cal} calendar days since ready for review. Evidence, opens on GitHub.", f"{key}: aria {x['aria']!r}")
         rv = {"none": "no review yet", "commented": "reviewed, no decision", "changes": "changes requested", "approved": "approved, not merged"}[rec["rv"]]
