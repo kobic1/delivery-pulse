@@ -27,6 +27,7 @@ import logging
 import os
 import re
 import unicodedata
+import urllib.parse
 import urllib.request
 from collections import Counter
 from datetime import date, timedelta
@@ -156,3 +157,65 @@ def waiting_by_project(data: dict, headcount: list[str] | None, days: int = 7,
         for k in pkeys:
             out[k] = n
     return out
+
+
+# ---------------------------------------------------------------------------
+# WFM R&D headcount, live from the Otel Power BI model (same query as the dashboard)
+# ---------------------------------------------------------------------------
+
+_HEADCOUNT_DAX = (
+    "DEFINE VAR T = TODAY() "
+    "VAR M = VALUE(FORMAT(DATE(YEAR(T - 89), MONTH(T - 89), 1), \"yyyymmdd\")) "
+    "EVALUATE SUMMARIZECOLUMNS('Dim User'[Employee Name], "
+    "FILTER(ALL('Dim Team'[Team R&D VP]), 'Dim Team'[Team R&D VP] = \"WFM\"), "
+    "\"hc\", CALCULATE(COUNTROWS('Fact CX ENG Monthly HC'), 'Fact CX ENG Monthly HC'[MONTH_DAY_CODE] >= M))"
+)
+
+
+def _post(url: str, data: bytes, headers: dict) -> dict:
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
+def parse_headcount(answer: dict) -> list[str]:
+    """Names from a Power BI executeQueries answer."""
+    names: list[str] = []
+    for res in answer.get("results", []):
+        for table in res.get("tables", []):
+            for row in table.get("rows", []):
+                for col, val in row.items():
+                    if "Employee Name" in col and val:
+                        names.append(str(val))
+    return names
+
+
+def fetch_headcount(tenant_id: str | None, client_id: str | None, client_secret: str | None,
+                    dataset_id: str | None, workspace_id: str | None = None) -> list[str] | None:
+    """Query the Otel model as a service principal (client credentials). None on any failure."""
+    if not (tenant_id and client_id and client_secret and dataset_id):
+        return None
+    try:
+        tok = _post(
+            f"https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token",
+            urllib.parse.urlencode({
+                "grant_type": "client_credentials", "client_id": client_id,
+                "client_secret": client_secret,
+                "scope": "https://analysis.windows.net/powerbi/api/.default",
+            }).encode(),
+            {"Content-Type": "application/x-www-form-urlencoded"},
+        )["access_token"]
+        base = "https://api.powerbi.com/v1.0/myorg"
+        if workspace_id:
+            base += f"/groups/{workspace_id}"
+        answer = _post(
+            f"{base}/datasets/{dataset_id}/executeQueries",
+            json.dumps({"queries": [{"query": _HEADCOUNT_DAX}],
+                        "serializerSettings": {"includeNulls": True}}).encode(),
+            {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+        )
+        names = parse_headcount(answer)
+        return names or None
+    except Exception as exc:  # noqa: BLE001 - no headcount means no PR line, never a crash
+        logger.warning("Otel headcount unavailable: %s", exc)
+        return None

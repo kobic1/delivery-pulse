@@ -49,6 +49,11 @@ jobs:
           TEAMS_FLOW_URL: ${{ secrets.TEAMS_FLOW_URL }}
           SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
           PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}   # read-only, pipeline repo; line is omitted if unset
+          PBI_TENANT_ID: ${{ secrets.PBI_TENANT_ID }}      # service principal for the Otel Power BI model;
+          PBI_CLIENT_ID: ${{ secrets.PBI_CLIENT_ID }}      # the PR line is omitted if any of these is unset
+          PBI_CLIENT_SECRET: ${{ secrets.PBI_CLIENT_SECRET }}
+          PBI_DATASET_ID: ${{ secrets.PBI_DATASET_ID }}
+          PBI_WORKSPACE_ID: ${{ secrets.PBI_WORKSPACE_ID }}
         run: |
           python main.py --managerial-summary --project PMN --project PMSTND
 
@@ -60,6 +65,11 @@ jobs:
           TEAMS_FLOW_URL: ${{ secrets.TEAMS_FLOW_URL }}
           SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
           PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}   # read-only, pipeline repo; line is omitted if unset
+          PBI_TENANT_ID: ${{ secrets.PBI_TENANT_ID }}      # service principal for the Otel Power BI model;
+          PBI_CLIENT_ID: ${{ secrets.PBI_CLIENT_ID }}      # the PR line is omitted if any of these is unset
+          PBI_CLIENT_SECRET: ${{ secrets.PBI_CLIENT_SECRET }}
+          PBI_DATASET_ID: ${{ secrets.PBI_DATASET_ID }}
+          PBI_WORKSPACE_ID: ${{ secrets.PBI_WORKSPACE_ID }}
         run: |
           python main.py --managerial-summary --project CXSUP --project CXWFM
 

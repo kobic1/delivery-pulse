@@ -30,7 +30,7 @@ from src.ingestion.jira_client import JiraClient
 from src.ingestion.people_registry import PeopleRegistry
 from src.messaging.formatter import MessageFormatter
 from src.messaging.managerial_summary import ManagerialSummaryReporter
-from src.messaging.pr_waiting import load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
+from src.messaging.pr_waiting import fetch_headcount, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
 from src.models import JiraUser
 from src.rules.engine import RuleEngine
 from src.scheduler.runner import AlertScheduler
@@ -226,13 +226,18 @@ def build_managerial_reporter(
             ref=pr_cfg.get("data_ref", "data"),
             token=os.environ.get("PR_DATA_TOKEN"),
         )
-        headcount = load_pr_rows(
-            path=os.environ.get("PR_HEADCOUNT_FILE"),
-            repo=pr_cfg.get("data_repo"),
-            ref=pr_cfg.get("data_ref", "data"),
-            file=pr_cfg.get("headcount_file", "otel_wfm_headcount.json"),
-            token=os.environ.get("PR_DATA_TOKEN"),
-        ) if data else None
+        # Headcount: live from the Otel Power BI model with a service principal. PR_HEADCOUNT_FILE is a
+        # local-testing override only; there is no stored snapshot.
+        headcount = None
+        if data:
+            if os.environ.get("PR_HEADCOUNT_FILE"):
+                headcount = load_pr_rows(path=os.environ["PR_HEADCOUNT_FILE"])
+            else:
+                headcount = fetch_headcount(
+                    os.environ.get("PBI_TENANT_ID"), os.environ.get("PBI_CLIENT_ID"),
+                    os.environ.get("PBI_CLIENT_SECRET"), os.environ.get("PBI_DATASET_ID"),
+                    os.environ.get("PBI_WORKSPACE_ID"),
+                )
         if data and headcount:
             pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))
             logger.info("PR waiting counts: %s (data as of %s)", pr_waiting, data.get("asof"))

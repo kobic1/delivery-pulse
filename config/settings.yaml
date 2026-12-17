@@ -94,7 +94,6 @@ managerial_summary:
     days: 7
     data_repo: "kobic1/pr-dashboard-pipeline"
     data_ref: "data"
-    headcount_file: "otel_wfm_headcount.json"
     dashboard_url: "https://claude.ai/artifact/XspUB2LPofPAhyMcFWZaMU"
   subscribers_by_project:
     PMN:

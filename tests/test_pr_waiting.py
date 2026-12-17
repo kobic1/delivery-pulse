@@ -33,3 +33,14 @@ def test_no_headcount_means_no_numbers():
 
 def test_name_normalisation_matches_page():
     assert norm_name("Zoë  O'Neil-Smith") == "zoe o neil smith"
+
+
+def test_parse_headcount_reads_names_from_power_bi_answer():
+    from src.messaging.pr_waiting import fetch_headcount, parse_headcount
+    answer = {"results": [{"tables": [{"rows": [
+        {"Dim User[Employee Name]": "Ann Lee", "[hc]": 3},
+        {"Dim User[Employee Name]": "Bob Out", "[hc]": 1},
+        {"Dim User[Employee Name]": None, "[hc]": 1},
+    ]}]}]}
+    assert parse_headcount(answer) == ["Ann Lee", "Bob Out"]
+    assert fetch_headcount(None, None, None, None) is None   # no credentials -> no headcount
