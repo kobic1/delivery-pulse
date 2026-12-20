@@ -1213,6 +1213,21 @@ def seed_history() -> dict | None:
         return None
 
 
+def security_snapshot() -> dict | None:
+    """The Security section's data: open Aikido issue groups (Open Source, Critical and High) at each week end and month end, per Aikido product, from the file named by
+    SECURITY_SNAPSHOT_FILE. The file is produced outside this repository (it holds internal figures and the project-to-product mapping) from the Aikido Power BI model; see
+    README "Security". Read at every render, so a --reuse render picks up a newer file. Returns None when unset, missing or malformed; the page then says the data was not loaded.
+    Never raises."""
+    path = os.environ.get("SECURITY_SNAPSHOT_FILE", "").strip()
+    try:
+        snap = json.loads(Path(path).read_text(encoding="utf-8")) if path and Path(path).is_file() else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(snap, dict) or not isinstance(snap.get("products"), list) or not isinstance(snap.get("points"), list) or not isinstance(snap.get("projects"), dict):
+        return None
+    return snap
+
+
 def collect_prs(j=None, epics=None, previous=None) -> dict:
     """The open pull requests for the Needs Attention rule (pr_aging.py), each with the releases of the issues it names (their fix versions, or their parent epic's).
     Never sinks the build: on any failure the section says why it is missing, and the page then says the pull requests were not checked instead of showing an empty list.
@@ -1475,6 +1490,9 @@ def render(data: dict) -> None:
         except Exception as exc:                                  # the page renders; only Refresh from Jira needs it
             print(f"warning: could not read the Atlassian site id ({exc}); set JIRA_CLOUD_ID to enable Refresh", flush=True)
             data["cloudId"] = ""
+    sec = security_snapshot()
+    if sec is not None or os.environ.get("SECURITY_SNAPSHOT_FILE", "").strip():
+        data["security"] = sec                                         # None when the file was named but could not be read: the page says the data was not loaded
     data.pop("cycles", None); data.pop("quality", None)               # no longer read by the page (the Confluence cycles pull and the changelog error tally)
     data["schema"] = SCHEMA; data["defs"] = definitions(); data["build"] = build_stamp()
     for w in validate_payload(data):
