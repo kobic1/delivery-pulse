@@ -452,3 +452,17 @@ def test_one_day_with_more_than_the_cap_is_an_error_not_a_short_week():
     post = _closed_probe_post(per_day=1200, make=lambda lo, hi: [closed_node(1, "2026-11-20T08:00:00Z", "2026-12-02T10:00:00Z")])
     out = P.closed_week_section("t", ["PMN"], dt.datetime.now().astimezone(), post=post, sleep=lambda s: None)
     assert out == {"closedWeekUnavailable": True}
+
+
+def test_a_partial_answer_from_github_is_asked_again_with_a_smaller_page():
+    nodes = [node(i) for i in range(1, 11)]
+    fake, answers = Fake({" PMN in:": nodes}), []
+    def post(req, timeout=0):
+        res = json.loads(fake(req, timeout).read())
+        if not answers:                                                # the first answer is a timed-out search: a count of 10, no rows, and an error
+            res["data"]["search"]["nodes"] = []
+            res["errors"] = [{"message": "timeout"}]
+        answers.append(1)
+        return io.BytesIO(json.dumps(res).encode())
+    got, found = P.fetch_nodes("t", ["PMN"], post=post, sleep=lambda s: None)
+    assert len(got) == 10 and found == 10
