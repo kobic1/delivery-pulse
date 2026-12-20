@@ -3,7 +3,7 @@
 
 The release window of the fictitious data is shifted so the as-of day sits at many points of the release (before it starts, early, middle, late, at the end), with Both cycles, Delivery Cycle 1 and
 Delivery Cycle 2, at a wide and a narrow window. In each drawing 'Even pace' overlaps no other text. The two labels above the plot (the end of the window and the as-of day, "refreshed ..." or "snapshot ...") never overlap either: when they would, the as-of label moves up a row.
-Other label pairs that touch when today is near the end of a window are counted and reported, not failed.
+The Done readout never overlaps the Scope label either (it steps above or below it). Other label pairs that touch when today is near the end of a window are counted and reported, not failed.
 
     python3 burnup_labels_check.py [--live] [--only NAME]
 """
@@ -38,6 +38,14 @@ READ = """(() => {
 TOP = re.compile(r"(end of Delivery Cycle \d|release end|refreshed|snapshot) \d{4}-\d\d-\d\d$")      # the labels above the plot: the end of the window and the as-of day
 
 
+def DONE_SCOPE(pair: str) -> bool:
+    """The Done readout ('Done 90 · +21 vs even pace', or its second line) over the Scope label or its 'since W1' line: the readout steps aside when the two ends are close."""
+    a, b = pair.split(" / ")
+    done = lambda x: x.startswith("Done ") or "vs even pace" in x
+    scope = lambda x: x.startswith("Scope ") or x.endswith("since W1")
+    return (done(a) and scope(b)) or (done(b) and scope(a))
+
+
 def page(shift: int) -> str:
     data = MS.make(MS.il_today())
     data["build"] = {"sha": "abc1234", "dirty": False, "at": "2026-01-01T00:00+02:00"}
@@ -66,7 +74,7 @@ def _(t: T):
                 if not r:
                     continue
                 drawn += 1
-                mine = [b for b in r["bad"] if "Even pace" in b or all(TOP.match(x) for x in b.split(" / "))]
+                mine = [b for b in r["bad"] if "Even pace" in b or all(TOP.match(x) for x in b.split(" / ")) or DONE_SCOPE(b)]
                 others += len(r["bad"]) - len(mine)
                 if mine:
                     problems.append(f"{width}px, today {shift} days later in the window, {dc or 'both cycles'}: {mine[:2]}")

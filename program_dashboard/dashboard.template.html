@@ -2464,16 +2464,22 @@ function renderBurnup() {
   }
   const paceTxt = snap >= w1 && inWin && (kind === "c1" ? nP : N) >= MIN_N ? `${dv >= 0 ? "+" : "−"}${Math.abs(dv)} vs even pace` : "";
   const doneTxt = `Done ${finalDone.toLocaleString("en-US")}`, est = (narrow ? Math.max(doneTxt.length, paceTxt.length) : (doneTxt + " · " + paceTxt).length) * 6.6;
-  const flip = x(dEnd) + 7 + est > W - 4, tx = flip ? x(dEnd) - 7 : x(dEnd) + 7, ty = yD + 4 + (gap && dEnd === de ? 8 : 0), anc = flip ? "end" : "start";
+  const flip = x(dEnd) + 7 + est > W - 4, tx = flip ? x(dEnd) - 7 : x(dEnd) + 7, anc = flip ? "end" : "start";
+  const clash = (a, b) => !!a && !!b && a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3];
+  const scopeBox = kind !== "c1" ? [x(de) - 9 - 100, x(de) - 9, sTop - 14, sTop + (addTxt ? 18 : 6)] : null;
+  const doneBoxAt = t => before ? null : [anc === "start" ? tx : tx - est, anc === "start" ? tx + est : tx, t - 14, t + (paceTxt && narrow ? 20 : 6)];
+  let ty = yD + 4 + (gap && dEnd === de ? 8 : 0);
+  if (clash(doneBoxAt(ty), scopeBox)) {                          // the Done readout runs under the Scope label when the two ends are close: it steps above the label (Done higher than Scope), else below it, whichever side has room
+    const bottom = paceTxt && narrow ? 20 : 6, above = scopeBox[2] - 3 - bottom, below = scopeBox[3] + 3 + 14;
+    ty = (yD <= yS ? [above, below] : [below, above]).find(t => t - 14 >= pt - 4 && t + bottom <= pt + ph - 4) ?? ty;
+  }
   if (!before) {
     g += `<text x="${tx}" text-anchor="${anc}" y="${ty}" font-size="12" font-weight="600" fill="#025AFB" stroke="#fff" stroke-width="3" paint-order="stroke">${doneTxt}${paceTxt && !narrow ? " · " + paceTxt : ""}</text>`;
     if (paceTxt && narrow) g += `<text x="${tx}" text-anchor="${anc}" y="${ty + 15}" font-size="11" fill="#025AFB" stroke="#fff" stroke-width="3" paint-order="stroke">${paceTxt}</text>`;
   }
   // 'Even pace' sits on the line at the first of these points where it clears the Done readout and the Scope label (today can fall anywhere along the line)
-  const doneBox = before ? null : [anc === "start" ? tx : tx - est, anc === "start" ? tx + est : tx, ty - 14, ty + (paceTxt && narrow ? 20 : 6)];
-  const scopeBox = kind !== "c1" ? [x(de) - 9 - 100, x(de) - 9, sTop - 14, sTop + (addTxt ? 18 : 6)] : null;
+  const doneBox = doneBoxAt(ty);
   const nmBox = nm ? [x(de) - 8 - nm.length * 7.4, x(de) - 8, pt + ph - 24, pt + ph - 6] : null;      // the cycle name at the bottom right
-  const clash = (a, b) => !!a && !!b && a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3];
   const paceY = (f, p) => y(kind === "all" ? N * f : paceAt(p)) - 8;
   const pf = [.64, .5, .38, .76, .26, .88, .14].find(f => { const p = ds + span * f, cx = x(p), cy = paceY(f, p), box = [cx - 34, cx + 34, cy - 12, cy + 5]; return !clash(box, doneBox) && !clash(box, scopeBox) && !clash(box, nmBox); }) ?? .64;
   const pd = ds + span * pf;
