@@ -416,6 +416,77 @@ details.vd details.more[open] > ul.dl { margin-top:4px; }
 .toggle input { accent-color:var(--blue-ink); }
 .sec h3.sub3 { margin:22px 0 6px; font-size:var(--t-body); }
 
+#g-spread { position:relative; }      /* Group by Repository: one on/off switch beside Severity, the other count on a line under it (Kobi 2026-12-10: on, an issue in 3 repositories counts 1; off, 3) */
+.secsw { display:inline-flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; font-weight:500; white-space:nowrap; position:relative; }
+.secsw input { position:absolute; opacity:0; width:1px; height:1px; margin:0; }
+.secsw-track { flex:none; position:relative; width:34px; height:20px; border-radius:10px; background:var(--ctl); transition:background .15s; }
+.secsw-track::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); transition:transform .15s; }
+.secsw input:checked + .secsw-track { background:var(--blue-ink); }
+.secsw input:checked + .secsw-track::after { transform:translateX(14px); }
+.secsw input:focus-visible + .secsw-track { outline:2px solid var(--blue-ink); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .secsw-track, .secsw-track::after { transition:none; } }
+.secn { position:absolute; left:0; top:100%; margin-top:2px; font-size:var(--t-xs); font-variant-numeric:tabular-nums; color:var(--muted); white-space:nowrap; }      /* under the switch, out of the flow: the switch lines up with the Severity chips */
+.secfilt:has(#g-spread:not([hidden])) { margin-bottom:30px; }      /* room for that line */
+@media (max-width:600px) { .secsw { min-height:44px; } }
+.secfilt { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:flex-end; margin:0 0 14px; }      /* the Security filter row: laid out as the Quality one (.bugbar), named apart */
+.secpair { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px 28px; align-items:start; }
+@media (max-width:1000px) { .secpair { grid-template-columns:minmax(0,1fr); } }
+.sectop .secmain { min-width:0; }
+.sectop .secprodcol { min-width:0; padding-top:4px; }
+table.sectable th[scope="row"] { font-weight:500; white-space:normal; min-width:9em; }
+table.sectable th, table.sectable td { padding-left:6px; padding-right:6px; }
+table.sectable .secproj, table.secview .secproj { display:block; font-size:var(--t-cap); color:var(--muted); font-weight:400; }
+table.sectable tr.muted th, table.sectable tr.muted td { color:var(--muted); }
+table.sectable tfoot th, table.sectable tfoot td { font-weight:600; border-top:1px solid var(--line); }
+@media (max-width:560px) { table.secview .secbarc { display:none; } }
+.secmore { margin-top:22px; }
+#sec-prodcol #sec-fixcol { margin-top:22px; }      /* one Aikido product: Fix first moves under By Product, beside the chart (QA review 2026-12-10) */
+#sec-head small { display:inline-block; line-height:1.35; }      /* a wrapped headline keeps the caption's own line height, not the big number's */
+@media (min-width:1001px) {      /* By Product: two lines per product on every two-column width; a name too long for the column ends in an ellipsis, the full name on hover */
+  table.sectable th.n, table.sectable td.n { white-space:nowrap; }      /* the number columns take only what they need; the product column takes the rest (width 100% with max-width 0 lets it end in an ellipsis) */
+  table.sectable tbody th[scope="row"] { width:100%; max-width:0; }
+  table.sectable .secnm, table.sectable .secmeta { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  table.sectable .secmeta:has(details[open]) { white-space:normal; overflow:visible; }
+}
+@media (max-width:560px) { table.secfix .secnp { display:none; } .secex { white-space:normal; } }
+.secmore.solo { grid-template-columns:minmax(0,1fr); }
+.secteam { display:block; font-size:var(--t-cap); color:var(--muted); font-weight:400; margin-top:2px; }
+/* By Product: two lines per product, the name, then its projects and its Aikido teams; on a wide screen the name stays on one line */
+.sectag { display:inline-block; margin-left:6px; padding:0 6px; border:1px solid var(--ctl); border-radius:4px; font-size:var(--t-xs); font-weight:500; color:var(--muted); vertical-align:1px; }      /* a License group in Fix First and a column's list */
+table.sectable .secmeta { display:block; font-size:var(--t-cap); color:var(--muted); font-weight:400; margin-top:1px; }
+table.sectable .secmeta .secteam { display:inline; margin:0; }
+table.sectable .secmeta summary { display:inline; list-style:none; }
+table.sectable .secmeta summary::-webkit-details-marker { display:none; }
+table.sectable .secmeta summary::before { content:"▸ "; }
+table.sectable .secmeta details[open] > summary::before { content:"▾ "; }
+table.sectable .secmeta details[open] > summary::after { content:": "; color:var(--muted); }
+.secteam summary { cursor:pointer; color:var(--blue-ink); }
+.secteam a { color:var(--blue-ink); }
+table.secfix th[scope="row"] a { color:var(--blue-ink); font-weight:500; word-break:break-word; }
+.seclv { font-weight:600; }
+.secex { color:#8A5200; font-weight:600; white-space:nowrap; }
+/* the click on a Security chart column: the column is a button; the groups open at that point are listed under the chart */
+g.secpick { cursor:pointer; }
+g.secpick:hover > rect.hit, g.secpick:focus > rect.hit { fill:rgba(2,90,251,.07); }
+.secpt { margin:12px 0 4px; padding:12px 14px 10px; border:1px solid var(--line); border-radius:var(--radius-s); background:var(--card); }
+@media (max-width:560px) { .secpt { padding:10px 8px 8px; } }
+.secpt .secpthd { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; }
+.secpt .secpthd h3 { margin:0; }
+.secpt .sub { margin:4px 0 8px; }
+.secpt .secptmore { margin-top:8px; display:flex; flex-wrap:wrap; gap:6px 18px; align-items:baseline; font-size:var(--t-cap); }
+.secpt details.secgone { font-size:var(--t-cap); }
+.secpt details.secgone ul { margin:6px 0 0; padding-left:18px; columns:2 16em; column-gap:24px; }
+.secpt details.secgone li { break-inside:avoid; margin:0 0 2px; }
+.secnew { display:inline-block; margin-left:6px; padding:0 6px; border-radius:9px; background:var(--blue-tint); color:var(--blue-ink); font-size:var(--t-xs); font-weight:600; line-height:18px; vertical-align:1px; white-space:nowrap; }
+.secex.act { color:#B3261E; }
+.secmore .sub { margin:0 0 8px; }
+table.secview th[scope="row"] { font-weight:500; white-space:normal; min-width:8em; }
+table.secview th, table.secview td { padding-left:6px; padding-right:6px; }
+table.secview tfoot th, table.secview tfoot td { font-weight:600; border-top:1px solid var(--line); }
+table.secview tr.muted th, table.secview tr.muted td { color:var(--muted); }
+.sechb { display:block; min-width:90px; height:12px; }
+.sechb i { display:block; height:100%; background:#5A5F6B; border-radius:2px; }
+.sechb i.sh { background:#21212B; }      /* three or four severities: the columns carry it */
 .tablewrap { overflow-x:auto; max-width:100%; position:relative; }      /* position:relative keeps the absolutely placed .sr text inside the scrolling area, so it cannot widen the page */
 .tablewrap.tall { max-height:560px; overflow:auto; }
 .tablewrap.tall thead th, .tablewrap.freeze thead th, details.vd .tablewrap thead th { position:sticky; top:0; z-index:1; }      /* every table that can be longer than its box keeps its header row in view; .freeze = a box that fits the window below the sticky stack */
@@ -683,7 +754,7 @@ footer.f b { color:var(--ink); }
   <div class="st-row">
     <h2 class="st-h"><span class="rel" id="st-rel"></span><span class="rest" id="st-rest"></span><span class="state" id="st-state" hidden>In Progress</span></h2>
   </div>
-  <nav class="secnav" id="secnav" aria-label="Report sections"><ul id="seclist"><li><a href="#h-attn" data-jump="h-attn" tabindex="0">Needs Attention</a></li><li><a href="#h-burnup" data-jump="h-burnup" tabindex="-1">Delivery</a></li><li><a href="#h-eff" data-jump="h-eff" tabindex="-1">Efficiency</a></li><li><a href="#h-bugs" data-jump="h-bugs" tabindex="-1">Quality</a></li><li><a href="#h-deps" data-jump="h-deps" tabindex="-1">Dependencies</a></li><li><a href="#h-nfr" data-jump="h-nfr" tabindex="-1">NFRs</a></li><li><a href="#h-cx" data-jump="h-cx" tabindex="-1">CXCROSS</a></li><li><a href="#h-capview" data-jump="h-capview" tabindex="-1">Capabilities</a></li><li><a href="#h-cycles" data-jump="h-cycles" tabindex="-1">Cycles</a></li><li><a href="#h-analysis" data-jump="h-analysis" tabindex="-1">Release Analysis</a></li><li><a href="#h-ftenable" data-jump="h-ftenable" tabindex="-1">Release Calendar</a></li></ul><a class="uvlink" id="uv-link" href="#usageview" hidden>Usage</a><span class="sechint" aria-hidden="true">Alt + ↑ ↓: previous or next section</span></nav>
+  <nav class="secnav" id="secnav" aria-label="Report sections"><ul id="seclist"><li><a href="#h-attn" data-jump="h-attn" tabindex="0">Needs Attention</a></li><li><a href="#h-burnup" data-jump="h-burnup" tabindex="-1">Delivery</a></li><li><a href="#h-eff" data-jump="h-eff" tabindex="-1">Efficiency</a></li><li><a href="#h-bugs" data-jump="h-bugs" tabindex="-1">Quality</a></li><li><a href="#h-sec" data-jump="h-sec" tabindex="-1">Security</a></li><li><a href="#h-deps" data-jump="h-deps" tabindex="-1">Dependencies</a></li><li><a href="#h-nfr" data-jump="h-nfr" tabindex="-1">NFRs</a></li><li><a href="#h-cx" data-jump="h-cx" tabindex="-1">CXCROSS</a></li><li><a href="#h-capview" data-jump="h-capview" tabindex="-1">Capabilities</a></li><li><a href="#h-cycles" data-jump="h-cycles" tabindex="-1">Cycles</a></li><li><a href="#h-analysis" data-jump="h-analysis" tabindex="-1">Release Analysis</a></li><li><a href="#h-ftenable" data-jump="h-ftenable" tabindex="-1">Release Calendar</a></li></ul><a class="uvlink" id="uv-link" href="#usageview" hidden>Usage</a><span class="sechint" aria-hidden="true">Alt + ↑ ↓: previous or next section</span></nav>
   <div class="kpis" id="kpis"></div>
 
   <section class="sec n attn" id="attn" aria-labelledby="h-attn">
@@ -803,6 +874,42 @@ footer.f b { color:var(--ink); }
     </div>
     <div class="cap" id="cfb-cap"></div>
     <div class="cap" id="cfb-rfd"></div>
+  </section>
+
+  <section class="sec n secu" id="secu" aria-labelledby="h-sec">
+    <div class="seclabel">Security</div>
+    <h2 id="h-sec" tabindex="-1">Open Critical and High Security Issues</h2>
+    <div class="secpair sectop">
+    <div class="secmain" id="sec-main">
+    <div class="sub" id="sec-sub"></div>
+    <div class="headline" id="sec-head"></div>
+    <div class="secfilt">
+      <div class="fg" id="g-sev"><span class="lbl" id="lbl-sev">Severity</span>
+        <div class="chips" id="f-sev" role="group" aria-labelledby="lbl-sev">
+          <label class="chip"><input type="checkbox" value="c"> Critical</label>
+          <label class="chip"><input type="checkbox" value="h"> High</label>
+          <label class="chip"><input type="checkbox" value="m"> Medium</label>
+          <label class="chip"><input type="checkbox" value="l"> Low</label>
+        </div>
+      </div>
+      <div class="fg" id="g-spread">
+        <label class="secsw" id="l-spread"><input type="checkbox" role="switch" id="f-spread" aria-describedby="n-spread d-spread"><span class="secsw-track" aria-hidden="true"></span><span>Group by Repository</span></label>
+        <span class="secn" id="n-spread"></span>
+        <span class="sr" id="d-spread"></span>
+      </div>
+    </div>
+    <a class="skip" href="#h-deps" data-skip="h-deps">Skip to Dependencies</a>
+    <div class="chart" id="sec-chart"></div>
+    <div class="secpt" id="sec-pt" role="region" aria-labelledby="h-secpt" hidden></div>
+    </div>
+    <div class="secprodcol" id="sec-prodcol"><h3 class="subh" id="h-secprod">By Product</h3><div class="tablewrap" id="sec-prod"></div></div>
+    </div>
+    <div class="secpair secmore" id="sec-more">
+      <div id="sec-fixcol"><h3 class="subh" id="h-secfix">Fix First</h3><div class="sub" id="sec-fix-sub"></div><div class="tablewrap" id="sec-fix"></div></div>
+      <div id="sec-shrcol"><h3 class="subh" id="h-secshr">Issues Shared Across Products</h3><div class="sub" id="sec-shr-sub"></div><div class="tablewrap" id="sec-shr"></div></div>
+    </div>
+    <div class="cap" id="sec-cap"></div>
+    <div id="sec-data"></div>
   </section>
 
   <section class="sec x" aria-labelledby="h-deps">
@@ -958,10 +1065,10 @@ const PRODUCT_LABEL = {WFM: "IEX WFM"}, prodName = n => PRODUCT_LABEL[n] || n;  
 const PRODUCT_NAMES = Object.keys(DATA_ALL.products || {}).filter(k => DATA_ALL.products[k] && !DATA_ALL.products[k].unavailable);
 // Deep links. A link to the dashboard can end in a plain #token (the only kind of address part an Artifact passes to the page): #quality, #release-calendar, #eem (a product view) or #eem~delivery (a section of a product view).
 // The page opens on that section and moves focus to its heading. A token is not a filter state: the reader's saved filters still apply. A token for a section this view does not have opens the page as usual.
-const DEEP_SECTIONS = {"needs-attention": "h-attn", "delivery": "h-burnup", "efficiency": "h-eff", "ai-adoption": "h-ai", "quality": "h-bugs", "dependencies": "h-deps", "nfrs": "h-nfr", "cxcross": "h-cx", "capabilities": "h-capview", "cycles": "h-cycles", "release-analysis": "h-analysis", "release-calendar": "h-ftenable"};
+const DEEP_SECTIONS = {"needs-attention": "h-attn", "delivery": "h-burnup", "efficiency": "h-eff", "ai-adoption": "h-ai", "quality": "h-bugs", "security": "h-sec", "dependencies": "h-deps", "nfrs": "h-nfr", "cxcross": "h-cx", "capabilities": "h-capview", "cycles": "h-cycles", "release-analysis": "h-analysis", "release-calendar": "h-ftenable"};
 const PRODUCT_HIDDEN = ["h-nfr", "h-cx", "h-capview", "h-cycles", "h-analysis", "h-ftenable"];                  // the sections every product view does not have
 const PRODUCT_OFF = {PMSTND: ["h-burnup", "h-eff", "h-deps"]};                    // sections taken out of ONE product's view (owner decision, 2026-11-12): PMSTND shows Needs Attention, AI Adoption and Quality only
-const hiddenFor = p => p === "cxone" ? [] : [...PRODUCT_HIDDEN, ...(PRODUCT_OFF[p] || [])];
+const hiddenFor = p => [...(p === "cxone" ? [] : [...PRODUCT_HIDDEN, ...(PRODUCT_OFF[p] || [])]), ...(DATA_ALL.security === undefined ? ["h-sec"] : [])];      // Security goes when the build carries no security data at all (not configured)
 const HASH_IS_TOKEN = /^#[^=&]+$/.test(location.hash);
 const areaSlug = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");          // "Some Name" -> "some-name": the address part of an area (#area-some-name, #area-some-name~quality)
 const DEEP = (() => {
@@ -983,7 +1090,7 @@ const PRODUCT = (() => {
 })();
 const PRODUCT_RES = PRODUCT === "cxone" ? null : DATA_ALL.products[PRODUCT].resolution;      // the resolution record: the evidence, the rule version, the Major, Minor and Future
 const DATA = PRODUCT === "cxone" ? DATA_ALL : (() => {
-  const keep = {}; ["jiraBase", "cloudId", "cfbAccount", "bugSince", "schema", "defs", "build", "prs"].forEach(k => { if (DATA_ALL[k] !== undefined) keep[k] = DATA_ALL[k]; });
+  const keep = {}; ["jiraBase", "cloudId", "cfbAccount", "bugSince", "schema", "defs", "build", "prs", "security"].forEach(k => { if (DATA_ALL[k] !== undefined) keep[k] = DATA_ALL[k]; });
   return {...keep, ...DATA_ALL.products[PRODUCT]};
 })();
 const filtersKey = "delivery-pulse-filters" + (PRODUCT === "cxone" ? "" : ":" + PRODUCT);          // each product keeps its own filters; CXone keeps the key it always had
@@ -1121,7 +1228,7 @@ function applyArea(name) {                                                     /
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
 const DC_OPTS = [["both", "Both cycles"], ["1", "Cycle 1"], ["2", "Cycle 2"]];      // the control is a choice of ONE of these (a radio group): "both" is state.dc = {1, 2}, "1" or "2" is that cycle alone
 const DEP_REL = ["all", "epics", "external", "blocking", "cx"], DEP_ATT = ["overdue", "unplanned", "gap"];      // the Dependencies quick filter: one relationship (radio) and any number of attention flags (checkboxes; a pair passes when it has any of them)
-const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}});
+const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}, secSev: new Set(["c", "h"]), secCount: "g", secPt: null, secPtAll: false});
 const state = {...defaults()};
 let projMulti = false;                                         // the Multi-Select toggle; the mode is derived: 2 to 5 projects are always in multi-select mode, nothing is stored
 const resetFilters = () => { projMulti = false; ocfbOpen.clear(); CY_OPEN = null; CY_PODLIST = null; return Object.assign(state, defaults()); };
@@ -1141,6 +1248,9 @@ function readParams(h) {
   { const off = (list("clx") || []).map(x => x === CL_NONE_TOKEN ? "" : x).filter(x => CAP_LEVEL_VALUES().has(x)); if (off.length) state.capLvlOff = new Set(off); }      // Capabilities: the Commitment Levels switched off ("~notset" = Not Set); only a level the data holds is accepted
   if (["week", "quarter"].includes(h.get("g"))) state.gran = h.get("g");
   if (["month", "quarter"].includes(h.get("cg"))) state.cfbGroup = h.get("cg");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(h.get("sp") || "")) state.secPt = h.get("sp");      // Security: the chart column whose groups are listed (its data point's date)
+  if (h.get("sc") === "r") state.secCount = "r";      // Security: sc=r turns on the flag over the chart (count in each product, or with one product in each repository)
+  if (h.get("sv")) { const sv = [...new Set(h.get("sv").split(""))].filter(k => "chml".includes(k)); if (sv.length) state.secSev = new Set(sv); }      // e.g. sv=chm; the old sv=c and sv=h still read
   { const t = list("dp") || [];      // dp=<relationship>|<attention>|...: one relationship (the first wins), any attention flags; an old single value (dp=overdue, dp=epics) still reads
     const rel = t.find(x => DEP_REL.includes(x)); if (rel) state.depRel = rel;
     DEP_ATT.forEach(k => { if (t.includes(k)) state.depAtt.add(k); }); }
@@ -1163,6 +1273,9 @@ function serialize() {
   if (state.capLvlOff.size) h.set("clx", [...state.capLvlOff].sort((a, b) => a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)).map(clTok).join("|"));
   if (state.gran !== "month") h.set("g", state.gran);
   if (state.cfbGroup !== "version") h.set("cg", state.cfbGroup);
+  { const sv = ["c", "h", "m", "l"].filter(k => state.secSev.has(k)).join(""); if (sv !== "ch") h.set("sv", sv); }
+  if (state.secCount === "r") h.set("sc", "r");
+  if (state.secPt && !RUNTIME) h.set("sp", state.secPt);      // the link keeps the clicked column; the artifact's stored filters do not (a list left open last week would greet the next visit)
   { const t = [state.depRel !== "all" ? state.depRel : null, ...DEP_ATT.filter(k => state.depAtt.has(k))].filter(Boolean); if (t.length) h.set("dp", t.join("|")); }
   if (state.nfrTab !== "project") h.set("nt", state.nfrTab);
   if (state.cx !== "all") h.set("cx", state.cx);
@@ -1491,6 +1604,30 @@ function dataTable(id, caption, head, rows) {
   return table;
 }
 const chartWidth = (el, min) => Math.max(min, Math.floor(el.clientWidth) || min);
+// Axis labels that always fit, so no column loses its label: line 1 is the short part of the period (the day a week starts, the month, the quarter; "*" = still running),
+// line 2 its context, only where it changes (week: the month, with the year at the first column and in January; month and quarter: the year). Each column is at least 32px wide.
+// pts: [{s (UTC ms of the period start), run}]. Returns [{l1, l2}]. When two line-2 labels would touch, the first column's gives way (the next carries the year), otherwise the later one is left out.
+function axisLabels(pts, gran, slot) {
+  const out = [], kept = [];
+  pts.forEach((p, i) => {
+    const d = new Date(p.s), y = d.getUTCFullYear(), m = d.getUTCMonth(), q = pts[i - 1] ? new Date(pts[i - 1].s) : null, star = p.run ? "*" : "";
+    const newY = !q || q.getUTCFullYear() !== y, newM = !q || q.getUTCMonth() !== m;
+    out.push(gran === "week" ? {l1: d.getUTCDate() + star, l2: newM ? MONTH_NAMES[m] + (newY ? " " + y : "") : ""}
+      : {l1: (gran === "month" ? MONTH_NAMES[m] : `Q${Math.floor(m / 3) + 1}`) + star, l2: newY ? String(y) : ""});
+    if (!out[i].l2) return;
+    const span = l => [slot * l.i + slot / 2 - labelW(out[l.i].l2) / 2, slot * l.i + slot / 2 + labelW(out[l.i].l2) / 2], cur = {i, y};
+    const prev = kept[kept.length - 1];
+    if (prev && span(cur)[0] < span(prev)[1] + 4) {
+      if (prev.i === 0) { if (!newY && gran === "week") out[i].l2 += " " + y; out[0].l2 = ""; kept.pop(); }
+      else { out[i].l2 = ""; return; }
+    }
+    kept.push(cur);
+  });
+  return out;
+}
+const axisSvg = (x, y, a, minX = 0) => { const in2 = !a.l2 || x - labelW(a.l2) / 2 >= minX;      // a line-2 label that would cross the plot's left edge starts at the edge instead
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-size="11" fill="#4A4F57">${esc(String(a.l1))}</text>` + (a.l2 ? `<text x="${in2 ? x : minX}" y="${y + 14}" text-anchor="${in2 ? "middle" : "start"}" font-size="11" fill="#5A5F6B">${esc(a.l2)}</text>` : ""); };
+const moPts = rows => rows.map(r => ({s: r.mo.s, run: r.mo.label.endsWith("*")}));
 
 // The target scope (Forecast Epics: Committed + Not Set epics that were in the release on the first day of W1) against every epic of the release under the Projects and Teams filters.
 // target scope + not in the target scope = all epics in the release under the filters.
@@ -1729,8 +1866,8 @@ function monthChart(hostId, capId, dataId, rows, o) {       // o: value(r), labe
   if (o.pair) pairChart(host, rows, {share: o.value, count: o.count, small: r => o.value(r) == null, dash: () => "–", side: o.side, scS: o.sc, href: o.href, fill: o.fill, ink: o.ink, tip: o.tip, title: o.title});
   else {
   // drawn at the pixel width it is shown at (text stays about 11px); a long series scrolls inside its own card
-  const pl = 38, pr = 74, pt = 22, pb = 48, H2 = 240, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, bw = Math.min(46, slot * .5);
-  const every = Math.max(1, Math.ceil(78 / slot));
+  const pl = 38, pr = 74, pt = 22, pb = 62, H2 = 240, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, bw = Math.min(46, slot * .5);
+  const ax = axisLabels(moPts(rows), state.gran, slot);
   const y = v => pt + (H2 - pt - pb) * (1 - v / o.sc.max);
   let g = "";
   for (const t of o.sc.ticks) g += `<line x1="${pl}" x2="${W2 - pr}" y1="${y(t)}" y2="${y(t)}" stroke="#E6E3DC"/><text x="${pl - 6}" y="${y(t) + 4}" text-anchor="end" font-size="11" fill="#5A5F6B">${o.fmtv(t)}</text>`;
@@ -1747,8 +1884,8 @@ function monthChart(hostId, capId, dataId, rows, o) {       // o: value(r), labe
       m += `<text x="${cx}" y="${y(v) - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="${o.ink}" stroke="#fff" stroke-width="3" paint-order="stroke">${o.fmtv(v)}</text>`;
     }
     g += ga(m, o.href(r), o.tip(r));
-    if ((rows.length - 1 - i) % every === 0) g += `<text x="${cx}" y="${H2 - pb + 16}" text-anchor="middle" font-size="11" fill="#4A4F57">${r.mo.label}</text>`;
-    const nLink = o.nLabelLink && r.n && o.nHref(r), nTxt = `<text x="${cx}" y="${H2 - pb + 30}" text-anchor="middle" font-size="11" fill="#5A5F6B"${nLink ? ` text-decoration="underline"` : ""}>n=${r.n}</text>`;
+    g += axisSvg(cx, H2 - pb + 16, ax[i]);
+    const nLink = o.nLabelLink && r.n && o.nHref(r), nTxt = `<text x="${cx}" y="${H2 - pb + 44}" text-anchor="middle" font-size="11" fill="#5A5F6B"${nLink ? ` text-decoration="underline"` : ""}>n=${r.n}</text>`;
     g += nLink ? ga(nTxt, o.nHref(r), o.nTip(r)) : nTxt;   // o.nLabelLink: the n= label opens the epics it counts (the same list as the n cell of the data table); the EDCT chart keeps a plain label, since its link also lists epics with no EDCT yet
   });
   host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
@@ -1861,7 +1998,7 @@ const prShare = r => r.st === "ok" ? pct(r.e7, r.n) : null;
 function pairChart(host, rows, o) {
   const shares = rows.map(o.share), counts = rows.map(o.count), scS = o.scS || niceScale(Math.max(10, ...shares.map(v => v || 0)) * 1.15, 3), scC = niceScale(Math.max(1, ...counts.map(v => v || 0)) * 1.15, 2);
   const pl = 38, pr = 74, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, H2 = 240, t1 = 22, b1 = 104, t2 = 134, b2 = 192, bw = Math.min(30, slot * .5);
-  const y1 = v => t1 + (b1 - t1) * (1 - v / scS.max), y2 = v => t2 + (b2 - t2) * (1 - v / scC.max), every = Math.max(1, Math.ceil(78 / slot)), txt = (x, y, s, ex = "") => `<text x="${x}" y="${y}" font-size="11" fill="#5A5F6B" ${ex}>${s}</text>`;
+  const y1 = v => t1 + (b1 - t1) * (1 - v / scS.max), y2 = v => t2 + (b2 - t2) * (1 - v / scC.max), ax = axisLabels(moPts(rows), state.gran, slot), txt = (x, y, s, ex = "") => `<text x="${x}" y="${y}" font-size="11" fill="#5A5F6B" ${ex}>${s}</text>`;
   const side = (y, a, b) => txt(W2 - pr + 8, y, a, 'font-weight="600" fill="#21212B"') + txt(W2 - pr + 8, y + 13, b, 'font-weight="600" fill="#21212B"');      // what each panel shows, in the right margin where the siblings put their target label
   let g = side((t1 + b1) / 2 - 6, ...o.side[0]) + side((t2 + b2) / 2 - 6, ...o.side[1]);
   scS.ticks.forEach(t => { g += `<line x1="${pl}" x2="${W2 - pr}" y1="${y1(t)}" y2="${y1(t)}" stroke="#E6E3DC"/>` + txt(pl - 6, y1(t) + 4, t + "%", 'text-anchor="end"'); });
@@ -1877,8 +2014,8 @@ function pairChart(host, rows, o) {
       m += `<rect x="${cx(i) - bw / 2}" y="${yt}" width="${bw}" height="${hb}" fill="${o.fill}"${run ? ` fill-opacity=".3" stroke="${o.fill}" stroke-width="${hb < 10 ? 1.5 : 2}"${hb < 10 ? "" : ` stroke-dasharray="4 2"`}` : ""}/><text x="${cx(i)}" y="${yt - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="${o.ink}" stroke="#fff" stroke-width="3" paint-order="stroke">${c}</text>`; }
     else m += txt(cx(i), b2 - 8, "–", 'text-anchor="middle"');
     g += ga(m, o.href ? o.href(r) : null, o.tip(r));
-    if ((last - i) % every === 0) g += txt(cx(i), b2 + 16, r.mo.label, 'text-anchor="middle" fill="#4A4F57"');
-    if (c != null && c < MIN_N) g += txt(cx(i), b2 + 30, `n&lt;${MIN_N}`, 'text-anchor="middle"');      // a column under 5 is labelled, the others are not: the number above the column is the count
+    g += axisSvg(cx(i), b2 + 16, ax[i]);
+    if (c != null && c < MIN_N) g += txt(cx(i), b2 + 44, `n&lt;${MIN_N}`, 'text-anchor="middle"');      // a column under 5 is labelled, the others are not: the number above the column is the count
   });
   host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
   const cs = host.querySelector(".chartscroll"); if (cs) cs.scrollLeft = cs.scrollWidth;      // a long series opens on its latest period
@@ -1920,6 +2057,291 @@ function renderPrTrend() {
     know: `Follows Projects, Release and Teams; Group By sets the period. Past points use the projects, releases and teams recorded at the time, so compare points only under one selection. A pull request that closes stays in its week's total, so merging quickly never raises the share, and closing one that waited lowers it. Read the count and n= with it. A period with no snapshot shows a dash and breaks the line, never zero. * and the dashed outline mark the running ${noun}. n<5 under a column marks a count under 5. A search on GitHub shows more, because it also includes drafts, bots and pull requests with no Jira key.`}));
 }
 
+// ---------------------------------------------------------------- security (Aikido)
+// Open Aikido issue groups (Aikido's deduplicated unit: a vulnerability found in several places counts once), Open Source and License, read from the Aikido Power BI model outside this repository and
+// carried in DATA.security (build_dashboard.py security_snapshot). A point is the level at the end of a day (UTC): every Sunday, every month end and the last Aikido sync. Each point holds
+// [cm, hm, mm, lm, n]: n groups open whose worst open severity is Critical in the products of bit mask cm, High in hm, Medium in mm and Low in lm (disjoint masks), so any selection S is
+// counted exactly: a group's worst severity in S is the first level whose mask meets S (none: not in S). An older snapshot holds [am, cm, n] (Critical and High only) and is read as such.
+// The products follow the Projects filter (DATA.security.projects maps a Jira project, or a product view, to product bits); Release, Teams and Delivery Cycle do not apply. The Severity
+// chips pick the levels drawn: Critical and High by default. Counts only: no vulnerability, package or repository name reaches the page.
+const SECU = DATA.security, SEC_LV = [{k: "c", name: "Critical", col: "#B3261E", ink: "#7A1712"}, {k: "h", name: "High", col: "#C77700", ink: "#8A5200"},
+  {k: "m", name: "Medium", col: "#E0B82E", ink: "#6E5600"}, {k: "l", name: "Low", col: "#9AA3B5", ink: "#4A5060"}], SEC_DEF = "ch";
+const SEC_BACK = 28, SEC_SHORT = d => new Date(d + "T00:00:00Z").toLocaleString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});      // By Product's recent change: "vs 8 Nov", against the latest point at least 28 days before the last sync
+const SEC_BASE = (SECU && SECU.baseline) || "2026-06-30", SEC_CUT = (SECU && SECU.targetCut) || 0.2, SEC_BM = new Date(SEC_BASE + "T00:00:00Z").toLocaleString("en-GB", {month: "long", timeZone: "UTC"});      // the baseline month, in words
+const SEC_ML = !!(SECU && SECU.fmt >= 2);              // Medium and Low are in the data (an older snapshot has Critical and High only)
+if (SECU && Array.isArray(SECU.points) && !SEC_ML) SECU.points.forEach(p => { p.h = p.h.map(([am, cm, n]) => [cm, am & ~cm, 0, 0, n]); });
+const secLv = () => { const L = SEC_LV.filter(l => state.secSev.has(l.k) && (SEC_ML || "ch".includes(l.k))); return L.length ? L : SEC_LV.slice(0, 2); };      // the levels drawn, Critical first (an older snapshot has no Medium or Low)
+const secNames = L => L.length < 2 ? (L[0] ? L[0].name : "") : L.slice(0, -1).map(l => l.name).join(", ") + " and " + L[L.length - 1].name;
+function secSel() {                                  // the product bits of the selection, the selected projects with no Aikido product, and the ones whose mapping is unconfirmed
+  const map = (SECU && SECU.projects) || {}, keys = PRODUCT === "cxone" ? [...state.projects] : [PRODUCT];
+  let S = 0; const none = [], unconf = [];
+  keys.forEach(p => { const b = map[p]; if (!b || !b.length) { none.push(p); return; } b.forEach(i => { S |= 1 << i; }); if ((SECU.unconfirmed || []).includes(p)) unconf.push(p); });
+  return {S, none, unconf, keys};
+}
+const secFirst = (() => {                             // the start of each product's Aikido coverage, as far as the data shows: the first point with an open Critical or High group in it, whatever the ticked
+  const out = []; if (!SECU || !Array.isArray(SECU.points)) return out;    // severities (Medium and Low findings of libraries shared by every product would date every product's coverage from the first scan)
+  SECU.products.forEach((_, i) => { const p = SECU.points.find(pt => pt.h.some(r => (r[0] | r[1]) & (1 << i))); out[i] = p ? p.d : null; });
+  return out;
+})();
+// Group by Repository (state.secCount): "g" on, each group once in the selection (the default); "r" off, a group counts once in every selected repository it is open in,
+// from the point's r: an issue in 3 repositories is 1 with the switch on and 3 with it off, with one product or several. A count per product is the By Product table.
+// Each point's r is [[s, m, n], ...]: n (group, repository) pairs open then, s the group's worst open severity in that repository (1 Critical .. 4 Low),
+// m the product bits of the repository (a repository can belong to two products). A pair counts when its repository is in the selection: once, however many selected products share it.
+const SEC_RP = !!(SECU && Array.isArray(SECU.points) && SECU.points.length && SECU.points.every(p => Array.isArray(p.r)));      // an older snapshot has no repository counts: the switch is hidden
+const secUnit = S => SEC_RP ? "r" : null;      // the switch needs the repository counts: an older snapshot has none, so the control is hidden
+const secMode = S => state.secCount === "r" ? secUnit(S) : null;
+function secLevel(pt, S, mode = secMode(S)) {        // {c, h, m, l}: groups open at the point in the selection, by their worst open severity inside it; "r": (group, repository) pairs
+  const o = {c: 0, h: 0, m: 0, l: 0};
+  if (pt && mode === "r") { pt.r.forEach(([sv, m, n]) => { if (m & S) o["chml"[sv - 1]] += n; }); return o; }
+  if (pt) pt.h.forEach(([cm, hm, mm, lm, n]) => { if (cm & S) o.c += n; else if (hm & S) o.h += n; else if (mm & S) o.m += n; else if (lm & S) o.l += n; });
+  return o;
+}
+const secPick = (lv, L = secLv()) => lv == null ? null : L.reduce((a, l) => a + lv[l.k], 0);
+const secBits = S => SECU.products.map((_, i) => i).filter(i => S & (1 << i));
+function secSeries(S) {                               // per period: the last point inside it; a dash before any selected product was tracked
+  const pts = SECU.points.map(p => ({t: utc(p.d), p})), bits = secBits(S);
+  return periods().map(mo => {
+    const inP = pts.filter(x => x.t >= mo.s && x.t < mo.e), x = inP[inP.length - 1], row = {mo, lv: null, d: null, st: "pre", late: []};
+    if (!x) { row.st = pts.length && mo.e <= pts[0].t ? "pre" : "gap"; return row; }
+    const tracked = bits.filter(i => secFirst[i] && secFirst[i] <= x.p.d);
+    row.d = x.p.d; row.late = bits.filter(i => !tracked.includes(i));
+    if (!tracked.length) return row;
+    row.lv = secLevel(x.p, S); row.st = row.late.length ? "partial" : "ok";
+    return row;
+  });
+}
+function secCompare(S, L) {                           // vs the baseline (DATA.security.baseline: 30 June 2026), over the selected products already tracked then, so a product added later cannot inflate it
+  const bp = SECU.points.find(p => p.d === SEC_BASE), last = SECU.points[SECU.points.length - 1];
+  if (!bp || !last) return null;
+  const B = secBits(S).filter(i => secFirst[i] && secFirst[i] <= SEC_BASE).reduce((a, i) => a | (1 << i), 0), M = secMode(S);
+  if (!B) return null;
+  const base = secPick(secLevel(bp, B, M), L), now = secPick(secLevel(last, B, M), L);
+  return {base, now, same: B === S, target: Math.floor(base * (1 - SEC_CUT)), pct: base >= MIN_N ? Math.round((now - base) / base * 100) : null};
+}
+const secChg = cmp => cmp == null ? "–" : cmp.pct == null ? `${cmp.now - cmp.base >= 0 ? "+" : ""}${cmp.now - cmp.base}` : `${cmp.pct >= 0 ? "+" : ""}${cmp.pct}%`;
+const secName = i => SECU.products[i] + ((SECU.unconfirmed || []).some(p => (SECU.projects[p] || []).includes(i)) ? " (mapping unconfirmed)" : "");
+function secChart(host, rows, o) {
+  const pl = 38, pr = 74, W2 = chartWidth(host, rows.length * 36 + pl + pr), slot = (W2 - pl - pr) / rows.length, H2 = o.h || 240, t = 22, b = H2 - (rows.some(r => r.st === "partial") ? 62 : 38), bw = Math.min(30, slot * .5), L = secLv();
+  const top = rows.map(r => r.lv ? secPick(r.lv, L) : 0), sc = niceScale(Math.max(5, ...top, o.target || 0) * 1.15, 4), y = v => t + (b - t) * (1 - v / sc.max);
+  const txt = (x, yy, s, ex = "") => `<text x="${x}" y="${yy}" font-size="11" fill="#5A5F6B" ${ex}>${s}</text>`, cx = i => pl + slot * i + slot / 2, last = rows.length - 1, ax = axisLabels(moPts(rows), state.gran, slot);
+  let g = "";
+  sc.ticks.forEach(v => { g += `<line x1="${pl}" x2="${W2 - pr}" y1="${y(v)}" y2="${y(v)}" stroke="#E6E3DC"/>` + txt(pl - 6, y(v) + 4, v, 'text-anchor="end"'); });
+  rows.forEach((r, i) => {
+    const run = i === last; let m = `<rect class="hit" x="${cx(i) - slot / 2}" y="${t - 14}" width="${slot}" height="${b - t + 14}" fill="transparent"/>`;
+    if (r.lv) {
+      let base = b;
+      L.forEach(({k, col, ink}) => { const v = r.lv[k]; if (!v) return; const hb = Math.max(2, y(0) - y(v)), yt = base - hb;
+        m += `<rect x="${cx(i) - bw / 2}" y="${yt}" width="${bw}" height="${hb}" fill="${col}" stroke="#fff" stroke-width="1"${run ? ` fill-opacity=".35"` : ""}/>`;
+        if (run) m += `<rect x="${cx(i) - bw / 2}" y="${yt}" width="${bw}" height="${hb}" fill="none" stroke="${col}" stroke-width="1.5" stroke-dasharray="4 2"/>`;
+        // every segment tall enough carries its own value (the total sits on top): white on Critical, dark ink on High, Medium and Low (white on the orange is under 3.5:1); the running column's faded segments use the level's ink
+        if (L.length > 1 && hb >= 14) m += `<text x="${cx(i)}" y="${yt + hb / 2 + 4}" text-anchor="middle" font-size="10" font-weight="600" fill="${run ? (k === "c" ? col : ink) : k === "c" ? "#fff" : "#21212B"}">${v}</text>`;
+        base = yt; });
+      const tot = secPick(r.lv, L);
+      m += `<text x="${cx(i)}" y="${(tot ? y(tot) : b) - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="#21212B" stroke="#fff" stroke-width="3" paint-order="stroke">${tot}</text>`;
+    } else m += txt(cx(i), b - 8, "–", 'text-anchor="middle"');
+    const pick = o.canPick && r.lv && r.d, on = pick && r.d === o.pick;
+    if (on) g += `<rect x="${cx(i) - slot / 2 + 2}" y="${t - 14}" width="${slot - 4}" height="${b - t + 14}" rx="4" fill="#E4F0FF"/>`;      // the selected column
+    g += pick ? `<g class="cl secpick" data-d="${r.d}" ${tipAttr(o.tip(r) + `\n${on ? "Selected: its groups are listed below the chart. Click again to close" : "Click to list these groups"}`, "")} tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(ariaOf(o.tip(r)))}. ${on ? "Its groups are listed below the chart" : "Lists these groups below the chart"}">${m}</g>`
+      : ga(m, null, o.tip(r));
+    g += axisSvg(cx(i), b + 16, ax[i]);
+    if (r.st === "partial") g += txt(cx(i), b + 44, "partial", 'text-anchor="middle"');
+  });
+  const sideY = [];
+  if (o.target != null) {       // the target, from the baseline period on
+    const i0 = rows.findIndex(r => r.mo.e > utc(SEC_BASE)), yt = y(o.target);
+    if (i0 >= 0) { g += `<line x1="${cx(i0) - slot / 2}" x2="${W2 - pr}" y1="${yt}" y2="${yt}" stroke="#21212B" stroke-width="1.5" stroke-dasharray="5 4"/>` + txt(W2 - pr + 8, yt + 4, `Target ≤${o.target}`, 'font-weight="600" fill="#21212B"'); sideY.push(yt); }
+  }
+  const lab = (yy, s, col) => { while (sideY.some(v => Math.abs(v - yy) < 14)) yy -= 14; sideY.push(yy); return txt(W2 - pr + 8, yy, s, `font-weight="600" fill="${col}"`); };
+  const lr = [...rows].reverse().find(r => r.lv);      // the level names sit beside the last drawn column's segments
+  let acc = 0;
+  L.forEach(l => { const v = lr ? lr.lv[l.k] : 0; g += lab((y(acc) + y(acc + v)) / 2 + 4, l.name, l.ink); acc += v; });
+  host.innerHTML = `<div class="chartscroll"><svg viewBox="0 0 ${W2} ${H2}" width="${W2}" height="${H2}" role="img" aria-label="${esc(o.title)}, last ${rows.length} ${GRAN[state.gran].plural}. Values are in the data table below.">${g}</svg></div>`;
+  const cs = host.querySelector(".chartscroll"); if (cs) cs.scrollLeft = cs.scrollWidth;
+}
+// The second row: where the change since the baseline comes from (one diverging bar per product), and how many open groups are shared by several of the selected products (fix once, clear
+// everywhere). Both read the last point at the ticked severities, follow Projects, and are tables with bars, so they read without the chart.
+function secLink(k, tail = "") {                // an Aikido link from the snapshot, only to an aikido.dev host (any region)
+  const u = SECU && SECU.links && SECU.links[k];
+  if (typeof u !== "string" || !/^https:\/\/([a-z0-9-]+\.)*aikido\.dev\//.test(u)) return null;
+  return u.includes("{id}") ? u.replace("{id}", encodeURIComponent(tail)) : u + encodeURIComponent(tail);       // "{id}" marks where the id goes; otherwise it is appended
+}
+// ranking shared by Fix first and the column click: worst severity in the selection (ticked levels only), then a known exploit, then how many selected products have it
+const SEC_EX = ["–", `<span class="secex">Public exploit</span>`, `<span class="secex act">Actively exploited</span>`];
+function secRank(G, S, tick) {                   // G: [id, title, critMask, highMask, mediumMask, lowMask, exploitMask, activeMask]
+  return G.map(g => {
+    const w = [0, 1, 2, 3].find(j => g[2 + j] & S);
+    if (w == null || !tick.includes(w)) return null;
+    const inS = tick.reduce((a, j) => a | g[2 + j], 0) & S;
+    return {id: g[0], t: String(g[1]), w, ex: g[7] & inS ? 2 : g[6] & inS ? 1 : 0, ps: secBits(inS)};
+  }).filter(Boolean).sort((a, b) => a.w - b.w || b.ex - a.ex || b.ps.length - a.ps.length || a.t.localeCompare(b.t) || a.id - b.id);
+}
+function secGroupTable(rows, sel, cls, caption, isNew, reps) {      // reps: Map id -> repositories (Fix first only)
+  const bits = secBits(sel.S), keys = i => Object.keys(SECU.projects).filter(p => SECU.projects[p].includes(i) && sel.keys.includes(p));
+  const name = r => { const u = secLink("group", r.id), tag = SEC_LIC.has(r.id) ? ` <span class="sectag">License</span>` : ""; return (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(r.t)}</a>` : esc(r.t)) + tag; };
+  return `<table class="secview secfix ${cls}"><caption class="sr">${caption}</caption><thead><tr><th scope="col">Issue Group</th><th scope="col">Severity</th>${bits.length > 1 ? `<th scope="col" class="n secnp">Products</th>` : ""}<th scope="col">Exploit</th>${reps ? `<th scope="col" class="n" title="Repositories in the selected products where it is open, at the ticked severities">Repos</th>` : ""}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${name(r)}${isNew && isNew.has(r.id) ? `<span class="secnew">New</span>` : ""}${bits.length > 1 ? `<span class="secproj">${[...new Set(r.ps.flatMap(keys))].map(k => esc(prodName(k)).replace(/ /g, "&nbsp;")).join(", ")}</span>` : ""}</th><td><span class="seclv" style="color:${SEC_LV[r.w].ink}">${SEC_LV[r.w].name}</span></td>${bits.length > 1 ? `<td class="n secnp">${r.ps.length}</td>` : ""}<td>${SEC_EX[r.ex]}</td>${reps ? `<td class="n">${reps.get(r.id) || 0}</td>` : ""}</tr>`).join("")}</tbody></table>`;
+}
+// DATA.security.ghist: every group open at any point, [id, title, [[i, critMask, highMask, mediumMask, lowMask, exploitMask, activeMask] or [i] (not open from point i)], ...]: its state from
+// point i on. The build checks it recounts every point exactly and ends with DATA.security.groups.
+const SEC_HIST = SECU && Array.isArray(SECU.ghist) ? SECU.ghist : null;
+const SEC_LIC = new Set(SECU && Array.isArray(SECU.lic) ? SECU.lic : []);      // DATA.security.lic: the ids of the License groups (the rest are Open Source vulnerabilities)
+const secGroupsAt = k => SEC_HIST.map(([id, t, es]) => { let cur = null; for (const e of es) { if (e[0] > k) break; cur = e; } return cur && cur.length > 1 ? [id, t, ...cur.slice(1)] : null; }).filter(Boolean);
+const SEC_DAY = d => new Date(d + "T00:00:00Z").toLocaleString("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
+function renderSecPt(sel, L, rows) {             // the groups open at the clicked column's data point, ranked like Fix first, with what changed since the previous drawn column
+  const el = document.getElementById("sec-pt"), i = SEC_HIST && state.secPt ? rows.findIndex(r => r.lv && r.d === state.secPt) : -1;
+  if (i < 0) { el.hidden = true; el.innerHTML = ""; return; }
+  const r = rows[i], at = d => SECU.points.findIndex(p => p.d === d), tick = L.map(l => "chml".indexOf(l.k)), SV = secNames(L), run = r.mo.label.endsWith("*");
+  const G = secGroupsAt(at(r.d)), now = secRank(G, sel.S, tick), prev = rows.slice(0, i).reverse().find(x => x.lv && x.d);
+  let chg = "", isNew = null, gone = [];
+  if (prev) {
+    const Gp = secGroupsAt(at(prev.d)), before = secRank(Gp, sel.S, tick), inS = list => new Set(list.filter(g => (g[2] | g[3] | g[4] | g[5]) & sel.S).map(g => g[0]));
+    const wasAny = inS(Gp), isAny = inS(G), was = new Set(before.map(x => x.id)), is = new Set(now.map(x => x.id));
+    isNew = new Set(now.filter(x => !wasAny.has(x.id)).map(x => x.id)); gone = before.filter(x => !isAny.has(x.id));
+    // still open, but moved into or out of the ticked severities: "9 now Medium or Low" (their severity now), "1 was Medium" (their severity then)
+    const wIn = list => { const m = new Map(); list.forEach(g => { const w = [0, 1, 2, 3].find(j => g[2 + j] & sel.S); if (w != null) m.set(g[0], w); }); return m; }, wNow = wIn(G), wThen = wIn(Gp);
+    const down = before.filter(x => !is.has(x.id) && isAny.has(x.id)).map(x => wNow.get(x.id)), up = now.filter(x => !was.has(x.id) && wasAny.has(x.id)).map(x => wThen.get(x.id));
+    const lvs = ws => secNames([...new Set(ws)].sort().map(w => SEC_LV[w])).replace(/ and /, " or ");
+    const mv = [down.length ? `${down.length} now ${lvs(down)}` : "", up.length ? `${up.length} ${up.length === 1 ? "was" : "were"} ${lvs(up)}` : ""].filter(Boolean).join(", ");
+    chg = ` Since ${SEC_DAY(prev.d)}: <b>${isNew.size}</b> new, <b>${gone.length}</b> closed${mv ? `; ${mv}` : ""}.`;
+  }
+  const all = state.secPtAll || now.length <= 12, shown = all ? now : now.slice(0, 10), parts = L.map(l => `${now.filter(x => x.w === "chml".indexOf(l.k)).length} ${l.name}`).join(", ");
+  const nm = x => { const u = secLink("group", x.id); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t); };
+  el.innerHTML = `<div class="secpthd"><h3 class="subh" id="h-secpt" tabindex="-1">Open on ${SEC_DAY(r.d)}${run ? " (Last Sync)" : ""}</h3><button type="button" class="linkbtn" data-secpt="close">Back to latest</button></div>`
+    + `<div class="sub"><b>${now.length}</b> open${L.length > 1 ? ` (${parts})` : ` ${esc(SV)}`}${secMode(sel.S) ? `; counted once per repository: <b>${secPick(r.lv, L)}</b>` : ""}.${chg}</div>`
+    + (now.length ? secGroupTable(shown, sel, "secptt", `The ${esc(SV)} Aikido issue groups open on ${r.d}`, isNew) : `<div class="empty">No open ${esc(SV)} groups on ${r.d}.</div>`)
+    + `<div class="secptmore">${now.length > 12 ? `<button type="button" class="linkbtn" data-secpt="all" aria-expanded="${all}">${all ? "Show the top 10" : `Show all ${now.length}`}</button>` : ""}`
+    + (gone.length ? `<details class="secgone"><summary>Closed since ${SEC_DAY(prev.d)} (${gone.length})</summary><ul>${gone.map(x => `<li>${nm(x)} · <span style="color:${SEC_LV[x.w].ink}">${SEC_LV[x.w].name}</span></li>`).join("")}</ul></details>` : "") + `</div>`;
+  el.hidden = false;
+}
+function renderSecMore(sel, L, lastPt, lv) {
+  const more = document.getElementById("sec-more"), fix = document.getElementById("sec-fix"), shr = document.getElementById("sec-shr");
+  const bits = secBits(sel.S);
+  more.hidden = !lv;
+  if (more.hidden) return;
+  const asOf = esc(lastPt.d), SV = secNames(L), tick = L.map(l => "chml".indexOf(l.k));
+  document.getElementById("sec-shrcol").hidden = bits.length < 2;      // one product: nothing is shared, Fix first takes the row
+  more.classList.toggle("solo", bits.length < 2);
+  // 1) fix first: the open groups at the ticked severities, ranked by their worst severity in the selection, then a known exploit, then how many selected products have them (at the ticked severities)
+  const G = Array.isArray(SECU.groups) ? SECU.groups : null;
+  const ranked = !G ? [] : secRank(G, sel.S, tick);
+  const fixTop = ranked.slice(0, 10), nEx = ranked.filter(r => r.ex).length, nAct = ranked.filter(r => r.ex === 2).length;
+  { // two lines at most (wording: technical-writer agent, 2026-12-10): the severities and the date are in the headline, the full rule in How this is calculated; "Names link to Aikido." is left out when it would make a third line (157 characters)
+    const n = ranked.length, lead = `${fixTop.length === n ? `All ${n}` : `Top ${fixTop.length} of ${n}`} open groups by severity, then known exploit${bits.length > 1 ? ", then products affected" : ""}. `;
+    const ex = !nEx ? `None of the ${n} has a known exploit.` : `<b>${nEx}</b> of ${n} ${nEx === 1 ? "has" : "have"} a known exploit (${nEx === 1 ? (nAct ? "actively exploited" : "not actively exploited") : `<b>${nAct}</b> actively exploited`}).`;
+    const txt = lead + ex, more = " Names link to Aikido.", len = (lead + ex).replace(/<[^>]+>/g, "").length + more.length;
+    document.getElementById("sec-fix-sub").innerHTML = !G || !n ? "" : txt + (secLink("group") && len <= 157 ? more : ""); }
+  fix.innerHTML = !G ? `<div class="empty">Issue group details were not in this build.</div>` : !ranked.length ? `<div class="empty">No open ${esc(SV)} groups as of ${asOf}.</div>`
+    : secGroupTable(fixTop, sel, "", `The open ${esc(SV)} Aikido issue groups to fix first, as of ${asOf}`, null, SECU.grepos ? new Map(fixTop.map(r => [r.id, (SECU.grepos[r.id] || []).reduce((a, [sv, m, n]) => a + (m & sel.S && tick.includes(sv - 1) ? n : 0), 0)])) : null);
+  // 2) shared across products: open groups of the headline by how many selected products they are in, at the ticked severities
+  const by = new Map();
+  let groups = 0, occ = 0;
+  lastPt.h.forEach(r => {
+    const n = r[4], w = [0, 1, 2, 3].find(j => r[j] & sel.S);
+    if (w == null || !tick.includes(w)) return;                          // counted in the headline only when its worst severity in the selection is ticked
+    const k = tick.reduce((a, j) => a | r[j], 0) & sel.S, c = Math.max(1, secBits(k).length);
+    by.set(c, (by.get(c) || 0) + n); groups += n; occ += c * n;
+  });
+  const top = Math.min(bits.length, 5), bucket = c => Math.min(c, top), rowsS = [];
+  for (let c = 1; c <= top; c++) rowsS.push({c, n: [...by].filter(([k]) => bucket(k) === c).reduce((a, [, v]) => a + v, 0), o: [...by].filter(([k]) => bucket(k) === c).reduce((a, [k, v]) => a + k * v, 0)});
+  const shared = rowsS.filter(r => r.c > 1), sg = shared.reduce((a, r) => a + r.n, 0), so = shared.reduce((a, r) => a + r.o, 0), mxS = Math.max(1, ...rowsS.map(r => r.n));
+  const lab = c => c === 1 ? "1 product" : c === top && top < bits.length ? `${c}+ products` : c === top && top === bits.length && top > 2 ? `All ${c} products` : `${c} products`;
+  const pctS = sg && sg * 100 / groups < 1 ? "<1%" : `${Math.round(sg / groups * 100)}%`;      // two lines at most (wording: technical-writer agent)
+  document.getElementById("sec-shr-sub").innerHTML = !groups ? "" : !sg ? `No group is in 2+ products, so By Product counts match the ${groups} distinct groups.`
+    : `<b>${sg} of ${groups}</b> groups (${esc(pctS)}) ${sg === 1 ? "is" : "are"} in 2+ products (<b>${so} of ${occ}</b> By Product counts). One fix usually clears ${sg === 1 ? "it" : "each"}.`;
+  shr.innerHTML = !groups ? `<div class="empty">No open ${esc(SV)} groups as of ${asOf}.</div>` : `<table class="secview secshr"><caption class="sr">Open ${esc(SV)} Aikido issue groups by the number of selected products they are in, as of ${asOf}</caption><thead><tr><th scope="col">In</th><th scope="col" class="n">Groups</th><th scope="col" class="secbarc"><span class="sr">Groups, as a bar</span></th><th scope="col" class="n">Product Counts</th></tr></thead><tbody>${rowsS.map(r => `<tr><th scope="row">${lab(r.c)}</th><td class="n">${r.n}</td><td class="secbarc"><span class="sechb" aria-hidden="true"><i class="${r.c > 1 ? "sh" : ""}" style="width:${r.n / mxS * 100}%"></i></span></td><td class="n">${r.o}</td></tr>`).join("")}</tbody><tfoot><tr><th scope="row">All selected, distinct</th><td class="n">${groups}</td><td class="secbarc"></td><td class="n">${occ}</td></tr></tfoot></table>`;
+}
+function renderSecurity() {
+  const sec = document.getElementById("secu"); if (!sec || sec.hidden) return;
+  const host = document.getElementById("sec-chart"), head = document.getElementById("sec-head"), sub = document.getElementById("sec-sub"), cap = document.getElementById("sec-cap"), prod = document.getElementById("sec-prod"), dataEl = document.getElementById("sec-data");
+  const more = document.getElementById("sec-more");
+  const clear = msg => { host.innerHTML = `<div class="empty">${msg}</div>`; head.innerHTML = ""; prod.innerHTML = ""; dataEl.innerHTML = ""; more.hidden = true; const pt = document.getElementById("sec-pt"); pt.hidden = true; pt.innerHTML = ""; };
+  document.querySelectorAll("#f-sev input").forEach(i => { i.checked = state.secSev.has(i.value); i.parentElement.classList.toggle("on", i.checked); i.parentElement.hidden = !SEC_ML && "ml".includes(i.value); });
+  const L = secLv(), SV = secNames(L), multi = L.length > 1, S0 = SECU ? secSel().S : 0, unit = S0 ? secUnit(S0) : null, mode = S0 ? secMode(S0) : null, repo = !!mode;
+  const UW = "repository";
+  document.getElementById("g-spread").hidden = !unit;
+  document.getElementById("f-spread").checked = !repo;
+  document.getElementById("d-spread").textContent = "On: an issue group open in several repositories counts once. Off: it counts once in each repository where it is open.";
+  document.getElementById("h-sec").textContent = L.length === 4 ? "Open Security Issues, All Severities" : `Open ${SV} Security Issues`;
+  const synced = SECU && SECU.syncedAt ? ilStamp(SECU.syncedAt) : "";
+  const feed = secLink("feed");
+  sub.innerHTML = `Aikido issue groups: open-source vulnerabilities and licenses. ${PRODUCT === "cxone" ? "Follows Projects only." : "This product only."}${feed ? ` <a href="${esc(feed)}" target="_blank" rel="noopener">Open in Aikido</a>` : ""}`;
+  cap.innerHTML = defs(howBody({id: "sec",
+    bl: `Use this to see whether open Critical and High security issues are going down. The columns are the issue groups open at the end of each period; the dashed line is the target.`,
+    defs: [
+      ["Issue group", "Aikido's deduplicated finding: one vulnerability or license finding seen in several places counts once. Two Aikido types: Open Source (a known vulnerability in a library we use) and License (a library whose license needs a decision), tagged License in the lists. A group open in two selected products counts once."],
+      ["Open", "open or snoozed at the end of the day (UTC); ignored groups are left out, and a reopened group counts as open from when it was first found. Counts follow Aikido's own groups."],
+      ["Group by Repository", `the switch beside Severity; the line under it gives the count with the switch the other way. On (the default): each issue group counts once in the whole selection, however many repositories or products it is open in, so an old library used by 3 repositories counts 1. Off: it counts once in every repository where it is open, so the same library counts 3, which is closer to the upgrade work. For a count per product, see By Product. The headline, its Critical count and its change follow the switch. Fix First always shows one row per issue group, and the ${Math.round(SEC_CUT * 100)}% reduction target line is drawn only with the switch on, because the target is set on issue groups counted once.`],
+      ["Severity", `Aikido's${SEC_ML ? ": Critical, High, Medium and Low. Critical and High are shown first; tick Medium or Low to add them" : ""}. A group counts once, at its worst open severity in the selected products: a High group can become Critical when a product is added, and with only Medium ticked a group that also has a Critical issue is not counted.`],
+      ["Periods", `a Week is its Sunday, a Month its last day, a Quarter its last month end; the running ${GRAN[state.gran].noun} is the last Aikido sync${synced ? ` (${synced})` : ""}.`],
+      ["Baseline and target", `the groups open on ${SEC_BASE} at the ticked severities, for the selected products already scanned then; the target is ${Math.round(SEC_CUT * 100)}% fewer.`],
+      ["By Product", "each product counts a shared group once in its own row, so the rows add up to more than the distinct total."],
+      ["vs a date (By Product)", `change in each product's open groups at the ticked severities since that date, the latest data point at least ${SEC_BACK} days before the last sync; — means the product was not yet scanned on that date. The distinct row shows the selection's own change, and only when every selected product was scanned then. The headline keeps the ${SEC_BM} baseline and target.`],
+      ["Fix first", "the open groups at the ticked severities, ranked by their worst severity in the selected products, then a known exploit (Aikido: actively exploited, or a public proof of concept), then how many selected products have them. The top 10, as of the last Aikido sync. A name opens the group in Aikido, which needs an Aikido login."],
+      ["A column's groups", "click a column (or focus it and press Enter) to list the groups open at its data point, ranked like Fix first, with the groups new or closed since the previous column. All at the ticked severities, in the selected products; changed severity: a group moved into or out of the ticked severities. Exploit signals are Aikido's current ones."],
+      ["Aikido teams", "the product's teams in Aikido, under its name in By Product. A team opens the Aikido open-source feed for that one team (Aikido's feed filters one team at a time). Aikido then keeps that team selected in its feed: pick All Teams there to go back. The feed counts its own way (current status, all of the team's repositories), so its numbers can differ from these."],
+      ["Shared across products", "how many of the selected products each open group is in, at the ticked severities, as of the last Aikido sync. A group in several products is one vulnerability, usually in a shared dependency, so one fix approach (often one upgrade) clears it everywhere. Product counts: the rows of By Product it makes up."]
+    ],
+    left: `${SEC_ML ? "" : "Medium and Low; "}Malware findings; container, cloud, code (SAST) and leaked-secret findings.`,
+    know: `Teams, Release and Delivery Cycle do not apply. Past values are recalculated from current Aikido data, so they can shift slightly after a refresh. "partial" under a column: a selected product was not yet scanned then. Source: ${esc((SECU && SECU.source) || "Aikido")}. Details stay in Aikido.`}));
+  if (!SECU) { clear("Security data was not loaded in this build."); return; }
+  const sel = secSel();
+  if (!sel.keys.length) { clear(whyEmpty("security issues")); return; }
+  if (!sel.S) { clear(`${sel.none.map(prodName).join(", ")} ${sel.none.length === 1 ? "has" : "have"} no Aikido product, so there is no security data.`); return; }
+  const rows = secSeries(sel.S), cur = rows[rows.length - 1], cmp = secCompare(sel.S, L);
+  const late = r => r.late.map(i => SECU.products[i]).join(", "), parts = lv => L.map(l => `${lv[l.k]} ${l.name}`).join(", ");
+  const tip = r => r.lv ? `${pTip(r.mo)}\n${multi ? `${secPick(r.lv, L)} open (${parts(r.lv)})` : parts(r.lv)} on ${r.d}${r.mo.label.endsWith("*") ? `, the last Aikido sync (${synced})` : ""}` + (r.st === "partial" ? `\nPartial: ${late(r)} not yet scanned` : "")
+    : `${pTip(r.mo)}\n${r.st === "gap" ? "No Aikido data point in this period" : "Before Aikido scanned the selected products"}, so no value is shown.`;
+  const title = `Open ${SV} Aikido issue groups${repo ? `, counted once per ${UW},` : ""} at the end of each ${GRAN[state.gran].noun}`;
+  const lv = cur.lv, now = secPick(lv, L), isDef = L.map(l => l.k).join("") === SEC_DEF;
+  const vsJune = !cmp ? ` · not scanned in ${SEC_BM}` : repo ? ` · ${secChg(cmp)} vs ${SEC_BM}${cmp.same ? "" : ` (for the products scanned in ${SEC_BM})`}` : cmp.same ? ` · ${secChg(cmp)} vs ${SEC_BM} · target ${cmp.target}` : ` · ${secChg(cmp)} vs ${SEC_BM}, target ${cmp.target} (for the products scanned in ${SEC_BM})`;
+  const what = !lv ? "" : !multi ? SV + (repo ? ` per ${UW}` : "") : `open${repo ? ` per ${UW}` : ""}${isDef ? "" : ` (${L.map(l => l.name).join(", ")})`}${state.secSev.has("c") ? ` · <b>${lv.c} Critical</b>` : ""}`;
+  { const lp = SECU.points[SECU.points.length - 1], ok = unit && lv != null;      // the count with the switch the other way, at the last sync
+    document.getElementById("n-spread").textContent = !ok ? "" : repo ? `On: ${secPick(secLevel(lp, sel.S, null), L)}, each issue once` : `Off: ${secPick(secLevel(lp, sel.S, unit), L)}, counted in each repository`; }
+  head.innerHTML = lv == null ? `– <small>no Aikido data for the running ${GRAN[state.gran].noun}</small>` : `${now} <small>${what} · as of ${esc(cur.d)}${vsJune}</small>`;
+  // By Product: one row per Aikido product of the selection, sorted by the first ticked level, then by the ticked total; a project with no Aikido product is listed last
+  const lastPt = SECU.points[SECU.points.length - 1], bp = SECU.points.find(p => p.d === SEC_BASE), k0 = L[0].k;
+  const projOf = i => Object.keys(SECU.projects).filter(p => SECU.projects[p].includes(i) && sel.keys.includes(p));
+  // the recent change: against the latest point at least SEC_BACK days before the last one (points are Sundays, month ends and the sync day, so about four weeks); a product not scanned then has none
+  const rp = [...SECU.points].reverse().find(p => utc(p.d) <= utc(lastPt.d) - SEC_BACK * DAY), seen = i => rp && secFirst[i] && secFirst[i] <= rp.d;
+  const prows = secBits(sel.S).map(i => { const l = secLevel(lastPt, 1 << i, mode), rec = seen(i) ? secPick(secLevel(rp, 1 << i, mode), L) : null;
+    return {i, l, v: secPick(l, L), rec}; }).sort((a, b) => b.l[k0] - a.l[k0] || b.v - a.v || SECU.products[a.i].localeCompare(SECU.products[b.i]));
+  const sgn = d => d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "0", notSeen = rp ? `<span title="Not scanned on ${rp.d}" aria-label="Not scanned on ${rp.d}">—</span>` : "—", chg = r => r.rec == null ? notSeen : sgn(r.v - r.rec);
+  const recAll = rp && secBits(sel.S).every(seen) && lv ? sgn(now - secPick(secLevel(rp, sel.S, mode), L)) : "–";
+  const cells = (l, v) => L.map(x => `<td class="n">${l ? l[x.k] : "–"}</td>`).join("") + (multi ? `<td class="n">${l ? v : "–"}</td>` : "");
+  const th = `<thead><tr><th scope="col">Product</th>${L.map(x => `<th scope="col" class="n">${x.name}</th>`).join("")}${multi ? `<th scope="col" class="n">Open</th>` : ""}<th scope="col" class="n"${rp ? ` title="Change since ${rp.d}, ${Math.round((utc(lastPt.d) - utc(rp.d)) / DAY)} days before the last sync"` : ""}>${rp ? `vs ${SEC_SHORT(rp.d)}` : "Change"}</th></tr></thead>`;
+  const teamLinks = i => { const ts = (SECU.teams && SECU.teams[i]) || [], seen = {};
+    if (!secLink("team")) return "";
+    if (!ts.length) return `<span class="secteam">no Aikido team</span>`;
+    const a = ts.map(([id, nm]) => { seen[nm] = (seen[nm] || 0) + 1; return `<a href="${esc(secLink("team", id))}" target="_blank" rel="noopener">${esc(nm)}${seen[nm] > 1 ? ` (${seen[nm]})` : ""}</a>`; }).join(", ");
+    return ts.length <= 2 ? `<span class="secteam">Aikido: ${a}</span>` : `<details class="secteam"><summary>${ts.length} Aikido teams</summary>${a}</details>`; };
+  const meta = i => { const k = esc(projOf(i).map(prodName).join(", ")), tl = teamLinks(i); return `<span class="secmeta">${k}${k && tl ? " · " : ""}${tl}</span>`; };
+  const body = prows.map(r => `<tr><th scope="row"><span class="secnm" title="${esc(secName(r.i))}">${esc(secName(r.i))}</span>${meta(r.i)}</th>${cells(r.l, r.v)}<td class="n">${chg(r)}</td></tr>`).join("")
+    + sel.none.map(p => `<tr class="muted"><th scope="row"><span class="secnm">${esc(prodName(p))}</span><span class="secmeta">no Aikido product</span></th>${cells(null)}<td class="n">–</td></tr>`).join("");
+  const foot = prows.length > 1 && lv ? `<tfoot><tr><th scope="row">${repo ? "All selected" : "All selected, counted once"}</th>${cells(lv, now)}<td class="n">${recAll}</td></tr></tfoot>` : "";
+  prod.innerHTML = `<table class="sectable"><caption class="sr">Open ${SV} Aikido issue groups${repo ? `, counted once per ${UW},` : ""} by product, as of ${esc(lastPt.d)}${rp ? `, with change since ${rp.d}` : ""}</caption>${th}<tbody>${body}</tbody>${foot}</table>`;
+  // the chart sits under the headline, beside By Product: on a wide screen it grows to end where the table ends (240 to 460 px), so neither column leaves a gap
+  // one Aikido product: nothing is shared, so Fix first moves under By Product, beside the chart, instead of a row of its own (QA review 2026-12-10)
+  const pc = document.getElementById("sec-prodcol"), moreRow = document.getElementById("sec-more"), fixCol = document.getElementById("sec-fixcol"), solo = !!lv && secBits(sel.S).length < 2;
+  if (solo && fixCol.parentNode !== pc) pc.appendChild(fixCol);
+  else if (!solo && fixCol.parentNode !== moreRow) moreRow.insertBefore(fixCol, moreRow.firstChild);
+  renderSecMore(sel, L, lastPt, lv);
+  if (solo) moreRow.hidden = true;
+  { const pt = document.getElementById("sec-pt"), main = document.getElementById("sec-main"), top = main.parentNode;      // one product, or a narrow screen (the columns stack): right under the chart; several products: a row of its own under the chart and By Product
+    const under = solo || matchMedia("(max-width:1000px)").matches;
+    if (under && pt.parentNode !== main) main.appendChild(pt); else if (!under && pt.parentNode === main) top.after(pt); }
+  if (state.secPt && !rows.some(r => r.lv && r.d === state.secPt)) { state.secPt = null; saveState(); }      // the column left the view (another period length, no data for the selection)
+  renderSecPt(sel, L, rows);
+  host.innerHTML = ""; host.dataset.h = "";
+  if (rows.every(r => !r.lv)) host.innerHTML = `<div class="empty">No Aikido data in these ${GRAN[state.gran].plural} for the selected products.</div>`;
+  else {
+    const draw = () => { const wide = !matchMedia("(max-width:1000px)").matches;
+      const fill = wide ? Math.round(pc.getBoundingClientRect().bottom - host.getBoundingClientRect().top) - 8 : 0, h = Math.max(240, Math.min(460, fill || 0));
+      if (String(h) === host.dataset.h) return;
+      host.dataset.h = h; secChart(host, rows, {tip, title, h, target: cmp && cmp.same && !repo ? cmp.target : null, canPick: !!SEC_HIST, pick: state.secPt}); };
+    draw(); requestAnimationFrame(draw);      // measured again once the page has settled: the first measure can run before the table's final layout
+  }
+  dataTable("sec-data", title, [GRAN[state.gran].head, ...L.map(l => l.name), ...(multi ? ["Open"] : []), "Data As Of"],
+    rows.map(r => [r.mo.label, ...L.map(l => r.lv ? r.lv[l.k] : "–"), ...(multi ? [r.lv ? secPick(r.lv, L) : "–"] : []), r.d ? r.d + (r.st === "partial" ? ` (partial: ${esc(late(r))} not yet scanned)` : "") : "no data"]));
+}
 // ---------------------------------------------------------------- burnup
 // Committed epics planned in Delivery Cycle 1 (the first six weeks, W1 to W6, ending on W1 start + 41 days). The planned date for THIS line is the LATER of the due date and the end of the Target Sprint when an epic has both
 // (the dependency board keeps due-date-wins); an epic with only one uses it; with neither (or a Target Sprint the calendar does not know) it is not planned.
@@ -2554,7 +2976,7 @@ function renderBugs() {
   kpiCards(kpis, cards);
 
   if (!bugs.length) { clear(); el.innerHTML = `<div class="empty">${whyEmpty("bugs")}</div>`; renderBugTable(open); return; }
-  const pl = 44, pr = 74, Wb = chartWidth(el, series.length * 40 + pl + pr), pw = Wb - pl - pr, slot = pw / series.length, bw = Math.min(18, (slot - 6) / 2), every = Math.max(1, Math.ceil(78 / slot));   // at least 40px per week: a narrow card scrolls the chart sideways instead of squeezing the bar labels
+  const pl = 44, pr = 74, Wb = chartWidth(el, series.length * 40 + pl + pr), pw = Wb - pl - pr, slot = pw / series.length, bw = Math.min(18, (slot - 6) / 2), ax = axisLabels(series.map((s, i) => ({s: s.w, run: i === series.length - 1})), "week", slot);   // at least 40px per week: a narrow card scrolls the chart sideways instead of squeezing the bar labels
   const pk = series.reduce((a, b) => b.open > a.open ? b : a), lastS = series[series.length - 1];
   // the last day of each release inside the weeks shown (its Jira version window, DATA.windows), as a dashed vertical line in both panels and its name above the top one; not a mark of the page's own (no link, no hover group)
   const relMarks = (() => { const w0 = series[0].w, w1 = lastS.w + 7 * DAY;
@@ -2603,7 +3025,7 @@ function renderBugs() {
       jiraBugs({extra: rangeJql("created", s.w, s.w + 7 * DAY)}), `${wk}\n${s.created.toLocaleString("en-US")} created`);
     gb += ga(`<rect x="${cx + 1}" y="${yb(s.resolved)}" width="${bw}" height="${base0 - yb(s.resolved)}" fill="#009E70"${running ? ' stroke="#007C58" stroke-dasharray="3 2"' : ""}/>` + lab(s.resolved, cx + bw / 2 + 1, yR - nR, "#007C58"),
       jiraBugs({extra: `${bugClosedRange(s.w, s.w + 7 * DAY)} AND ${BUG_CLOSED_IN}`}), `${wk}\n${s.resolved.toLocaleString("en-US")} closed`);
-    if ((series.length - 1 - i) % every === 0) gb += `<text x="${cx}" y="${base0 + 16}" text-anchor="middle" font-size="11" fill="#4A4F57">${shortDate(s.w)}</text>`;
+    gb += axisSvg(cx, base0 + 16, ax[i], pl + 2);
   });
   // each panel: its title as HTML above, the y axis pinned on the left, the plot scrolling sideways on narrow cards
   const panel = (title, ax, plot, H, label) => `<div class="bpanel"><div class="ptitle">${title}</div><div class="pwrap"><svg class="yax" viewBox="0 0 ${pl} ${H}" width="${pl}" height="${H}" aria-hidden="true" focusable="false">${ax}</svg><div class="chartscroll"><svg class="plot" viewBox="${pl} 0 ${Wb - pl} ${H}" width="${Wb - pl}" height="${H}" role="img" aria-label="${label}">${plot}</svg></div></div></div>`;
@@ -2755,7 +3177,7 @@ function renderCfb() {
 
   // chart and table rows for the chosen grouping
   const rows = cfbPeriods(mode).map(p => ({...p, ...cfbStats(fixed.filter(b => utc(cfbDate(b)) >= p.start && utc(cfbDate(b)) <= p.end))}));
-  const Wc = chartWidth(chartEl, 300), Hc = 250, pl = 34, pr = 10, pt = 22, pb = 40;
+  const Wc = chartWidth(chartEl, Math.max(300, rows.length * 36 + 44)), Hc = 250, pl = 34, pr = 10, pt = 22, pb = 40;
   const sc = niceScale(Math.max(...rows.map(r => r.n), 1)), slot = (Wc - pl - pr) / Math.max(1, rows.length), bw = Math.min(26, slot * .4);
   const yy = v => pt + (Hc - pt - pb) * (1 - v / sc.max), base0 = Hc - pb;
   let g = "";
@@ -2770,16 +3192,15 @@ function renderCfb() {
   const kept = placeLabels(cands.slice().sort((a, b) => (b.v - a.v) || (a.i - b.i)), bars, Wc - 2), labelOf = {};
   kept.forEach(c => { labelOf[c.k + c.i] = c; });
   const lab = (k, i) => { const c = labelOf[k + i]; return c ? `<text x="${c.x}" y="${c.y}" text-anchor="middle" font-size="11" font-weight="600" fill="${c.col}">${c.v}</text>` : ""; };
-  const everyLbl = Math.max(1, Math.ceil(54 / slot));
+  const ax = mode === "version" ? null : axisLabels(rows.map(r => ({s: Date.UTC(+r.id.slice(0, 4), mode === "month" ? +r.id.slice(5, 7) - 1 : (+r.id.slice(6) - 1) * 3, 1), run: r.running})), mode, slot);
   const hasSel = rows.some(r => r.sel);                              // the selected release (Release), or the quarter or month that is running now: its bars are solid, the others lighter, its table row is highlighted
   rows.forEach((r, i) => {
     const cx = pl + slot * i + slot / 2, dash = r.running ? ' stroke="#0A47C2" stroke-dasharray="3 2"' : "", dashR = r.running ? ' stroke="#8A5200" stroke-dasharray="3 2"' : "";
     const op = hasSel && !r.sel ? ' opacity=".55"' : "";
     g += ga(`<rect x="${cx - bw - 1}" y="${yy(r.n)}" width="${bw}" height="${base0 - yy(r.n)}" fill="#025AFB"${dash}${op}/>` + lab("n", i), cfbJql(r.start, r.end), `${r.name}\n${nn(r.n, "CFB", "CFBs")} fixed ${U.where}`);
     g += ga(`<rect x="${cx + 1}" y="${yy(r.reg)}" width="${bw}" height="${base0 - yy(r.reg)}" fill="#C77700"${dashR}${op}/>` + lab("reg", i), cfbJql(r.start, r.end, "regression = Yes"), `${r.name}\n${r.reg} of the ${nn(r.n, "fixed CFB", "fixed CFBs")} ${r.reg === 1 ? "is a regression" : "are regressions"}`);
-    if ((rows.length - 1 - i) % everyLbl === 0) {
-      { const edge = cx + labelW(r.line1 + "*", 11) / 2 > Wc - 2; g += `<text x="${edge ? Wc - 2 : cx}" y="${base0 + 15}" text-anchor="${edge ? "end" : "middle"}" font-size="11" fill="#4A4F57">${esc(r.line1)}${r.running ? "*" : ""}</text>`; }
-    }
+    if (ax) g += axisSvg(cx, base0 + 15, ax[i]);
+    else { const edge = cx + labelW(r.line1 + "*", 11) / 2 > Wc - 2; g += `<text x="${edge ? Wc - 2 : cx}" y="${base0 + 15}" text-anchor="${edge ? "end" : "middle"}" font-size="11" fill="#4A4F57">${esc(r.line1)}${r.running ? "*" : ""}</text>`; }
   });
   chartEl.innerHTML = rows.length
     ? `<div class="chart"><div class="chartscroll"><svg viewBox="0 0 ${Wc} ${Hc}" width="${Wc}" height="${Hc}" role="img" aria-label="CFB fixed and regressions per ${U.noun}. The same values are in the table beside or below this chart.">${g}</svg></div>` +
@@ -4660,6 +5081,17 @@ function buildFilters() {
   bp.innerHTML = PRI_ALL.map(k => `<label class="chip"><input type="checkbox" value="${k}"> ${k}</label>`).join("");
   bp.onchange = e => { e.target.checked ? state.bugPri.add(e.target.value) : state.bugPri.delete(e.target.value); update({hold: holdSel(e.target)}); };
   document.getElementById("f-cfb").onchange = e => { state.cfb = e.target.value; update({hold: holdSel(e.target)}); };
+  { const pickCol = d => { state.secPt = state.secPt === d ? null : d; state.secPtAll = false; saveState(); renderSecurity();
+      const hd = document.getElementById("h-secpt"), col = document.querySelector(`#sec-chart g.secpick[data-d="${d}"]`);
+      if (state.secPt && hd) { hd.focus({preventScroll: true}); hd.closest(".secpt").scrollIntoView({block: "nearest"}); } else if (col) col.focus(); };
+    const ch = document.getElementById("sec-chart");
+    ch.addEventListener("click", e => { const g = e.target.closest("g.secpick"); if (g) pickCol(g.dataset.d); });
+    ch.addEventListener("keydown", e => { const g = e.target.closest("g.secpick"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickCol(g.dataset.d); } });
+    document.getElementById("sec-pt").addEventListener("click", e => { const b = e.target.closest("[data-secpt]"); if (!b) return;
+      if (b.dataset.secpt === "close") { const d = state.secPt; state.secPt = null; saveState(); renderSecurity(); const col = document.querySelector(`#sec-chart g.secpick[data-d="${d}"]`); if (col) col.focus(); }
+      else { state.secPtAll = !state.secPtAll; renderSecurity(); const nb = document.querySelector('#sec-pt [data-secpt="all"]'); if (nb) nb.focus(); } }); }
+  document.getElementById("f-spread").onchange = e => { state.secCount = e.target.checked ? "g" : "r"; saveState(); renderSecurity(); const h = document.getElementById("sec-head"); if (h) announce(h.textContent.replace(/\s+/g, " ").split(" · as of")[0].trim()); };      // e.g. "202 open, counted once per product · 46 Critical"
+  document.getElementById("f-sev").onchange = e => { const k = e.target.value; if (e.target.checked) state.secSev.add(k); else if (state.secSev.size > 1) state.secSev.delete(k); else e.target.checked = true; saveState(); renderSecurity(); };      // at least one level stays ticked
   document.getElementById("f-cl").onchange = e => { const v = e.target.value === CL_NONE_TOKEN ? "" : e.target.value; e.target.checked ? state.capLvlOff.delete(v) : state.capLvlOff.add(v); update({hold: holdSel(e.target)}); };
   document.getElementById("f-gran").onchange = e => { state.gran = e.target.value; update({hold: holdSel(e.target)}); };
   document.getElementById("f-cfbgrp").onchange = e => { state.cfbGroup = e.target.value; update({hold: holdSel(e.target)}); };
@@ -4886,7 +5318,7 @@ function update(opts) {
 }
 function updateCore() {
   const CXO = PRODUCT === "cxone";                       // a product view draws no NFRs, CXCROSS, Capabilities, Cycles or Release Analysis (they are hidden: they rest on the CXone organisation and its releases)
-  syncControls(); saveState(); renderKpis(); renderStatus(); renderBurnup(); renderEfficiency(); CXO && renderCharts(); renderBugs(); renderCfb(); renderOpenCfb(); renderCfbAbout(); renderDeps(); renderAttention(); CXO && renderCapabilities(); CXO && renderCx(); CXO && renderNfr(); renderAdoption(); renderPrTrend(); CXO && renderCapDone(); CXO && renderCycles();
+  syncControls(); saveState(); renderKpis(); renderStatus(); renderBurnup(); renderEfficiency(); CXO && renderCharts(); renderBugs(); renderCfb(); renderOpenCfb(); renderCfbAbout(); renderDeps(); renderAttention(); CXO && renderCapabilities(); CXO && renderCx(); CXO && renderNfr(); renderAdoption(); renderPrTrend(); renderSecurity(); CXO && renderCapDone(); CXO && renderCycles();
   CXO && renderBreakdowns(); CXO && renderDQ(); renderMeta(); tipPass(); nowrapDates(); fitSticky();
 }
 // ONE stamp in the header: the oldest time among the LIVE sources (every open and every click refreshes them; after a Refresh they all carry the refresh time, a failed step keeps its old time).
@@ -5462,7 +5894,7 @@ if (DATA.schema != null && DATA.schema !== PAGE_SCHEMA) {      // a payload from
 // Anchors are the section elements (Delivery Cycle Governance and Release Analysis are sections too, and their sub-blocks keep them lit). The reading line is the bottom of the sticky stack + 30% of the rest of the window.
 // An anchor counts as passed when it touches the region above the reading line or has scrolled above the window; the current item is the last passed anchor in page order. No scroll handler.
 const sectionOff = id => hiddenFor(PRODUCT).includes(id);
-if (PRODUCT !== "cxone") {                                       // the strip entry goes and the section is hidden before the strip reads its links; the sections stay in the page (their renderers are skipped in updateCore)
+if (hiddenFor(PRODUCT).length) {                                 // the strip entry goes and the section is hidden before the strip reads its links; the sections stay in the page (their renderers are skipped in updateCore)
   hiddenFor(PRODUCT).forEach(id => {
     const a = document.querySelector(`#seclist a[data-jump="${id}"]`); if (a && a.parentElement) a.parentElement.remove();
     const h = document.getElementById(id), sec = h && h.closest("section"); if (sec) sec.hidden = true;
@@ -5612,7 +6044,7 @@ window.addEventListener("resize", () => {                     // charts are draw
   resizeTimer = setTimeout(() => {
     fitSticky();
     const w = document.documentElement.clientWidth;
-    if (w !== lastVW) { lastVW = w; renderBurnup(); renderBugs(); renderCfb(); renderEfficiency(); renderAdoption(); renderPrTrend(); tipPass(); }
+    if (w !== lastVW) { lastVW = w; renderBurnup(); renderBugs(); renderCfb(); renderEfficiency(); renderAdoption(); renderPrTrend(); renderSecurity(); tipPass(); }
   }, 150);
 });
 // ---------------------------------------------------------------- FT Enablement (a self-contained block: the calendar of feature-toggle enablement events)
