@@ -1,0 +1,28 @@
+name: Check PR data access
+# Manual, read-only: proves PR_DATA_TOKEN can read the private pipeline repo. Sends nothing, prints no figures.
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Read the PR data file
+        env:
+          PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, ".")
+          from src.messaging.pr_waiting import load_rows, waiting_by_project
+          tok = os.environ.get("PR_DATA_TOKEN")
+          print("token present:", bool(tok))
+          d = load_rows(repo="kobic1/pr-dashboard-pipeline", ref="data", file="artifact_rows.json", token=tok)
+          if not d:
+              sys.exit("FAILED: could not read artifact_rows.json (check the token's repository access and Contents: Read)")
+          print("OK: data as of", d.get("asof"), "-", len(d["rows"]), "rows;", len(waiting_by_project(d)), "projects computed")
+          PY
