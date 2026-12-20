@@ -30,9 +30,9 @@ def test_nothing_identifying_is_kept():
     assert "secret title" not in blob and "svc-a" not in blob and "someone" not in blob
 
 
-def test_inactive_pull_requests_are_left_out():
-    s = H.snapshot(sec("2026-12-03T10:00+02:00", pr(1, up="2026-12-02"), pr(2, up="2026-11-19"), pr(3, up="2026-11-18")))
-    assert len(s["e"]) == 2                  # the page keeps activity up to 14 days back: 11-19 is exactly 14 days before 12-03 (kept), 11-18 is 15 (left out)
+def test_old_pending_reviews_are_kept_there_is_no_activity_window():
+    s = H.snapshot(sec("2026-12-03T10:00+02:00", pr(1, up="2026-12-02"), pr(2, up="2026-11-19"), pr(3, up="2026-11-18"), pr(4, up="2026-06-01")))
+    assert len(s["e"]) == 4                  # since 2026-12-17 a pull request counts however long ago anyone touched it
 
 
 def test_no_record_when_the_read_failed_or_releases_unknown():

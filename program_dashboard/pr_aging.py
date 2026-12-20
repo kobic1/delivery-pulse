@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 ORG = "nice-cxone"
 ENDPOINT = "https://api.github.com/graphql"
 PAGE = 20                               # with the review and check fields a page of 50 or more makes GitHub answer 502 (the check state alone takes 9 s at 50)
-ACTIVE_DAYS = 14                        # owner decision, 2026-11-15: only a pull request with some activity (push, comment, review, label) in the last 14 days; the open ones nobody touched for longer are not waiting on anyone
+ACTIVE_DAYS = 14                        # the weekly trend card's population (open with some activity in the last 14 days) and the closed-week test; Needs Attention no longer uses it: since 2026-12-17 (owner) every open pull request is read, however long nobody touched it, so old pending reviews show
 SEARCH_CAP = 1000                       # a GitHub search returns at most 1,000 results: a larger window is split in two, never truncated
 MIN_QUOTA = 300                         # stop cleanly under this many remaining GraphQL points (the hourly budget is 5,000; one page costs 1)
 BOTS = {"dependabot", "renovate", "copilot", "github-actions"}          # login without the [bot] suffix
@@ -190,15 +190,17 @@ def reduce_nodes(nodes: list, keys, org: str = ORG) -> tuple[list, dict]:
     return out, cnt
 
 
-def closed_in_pipe(created_at: str, events: list, closed_ts: str, was_draft: bool) -> bool:
-    """Was a pull request that was closed or merged at `closed_ts` part of the week's pipe: ready for review (not a draft when it closed) and active in the ACTIVE_DAYS days before it closed?
-    `events` is [(timestamp, is_close)] of its timeline (any order; the end of the list is enough). The close itself is not activity, so a clean-up that closes a pull request nobody
-    touched for weeks does not count as one that was in the pipe."""
+def closed_in_pipe(created_at: str, events: list, closed_ts: str, was_draft: bool, active_days: int | None = None) -> bool:
+    """Was a pull request that was closed or merged at `closed_ts` part of the week's pipe: ready for review (not a draft when it closed). Since 2026-12-17 there is no activity window
+    (owner decision): a pull request nobody touched for weeks that is closed in a clean-up was waiting, so it counts. With `active_days` (the history backfill, which rebuilds the weeks
+    recorded under the old rule) it must also have had activity in the `active_days` days before it closed. `events` is [(timestamp, is_close)] of its timeline; the close itself is not activity."""
     if was_draft:
         return False
+    if active_days is None:
+        return True
     before = [t for t, is_close in events if not is_close and t <= closed_ts] + [created_at]
     last = day_il(max(before))
-    return (dt.date.fromisoformat(day_il(closed_ts)) - dt.date.fromisoformat(last)).days <= ACTIVE_DAYS
+    return (dt.date.fromisoformat(day_il(closed_ts)) - dt.date.fromisoformat(last)).days <= active_days
 
 
 CLOSED_FIELDS = """number title createdAt closedAt isDraft headRefName bodyText
@@ -280,7 +282,7 @@ def search_all(tok: str, query: str, sleep=time.sleep, post=None) -> tuple[list,
 
 def fetch_nodes(tok: str, keys, org: str = ORG, post=None, sleep=time.sleep, mode: str = "full", since: str | None = None) -> tuple[list, int]:
     """The pull requests that mention one of the keys, from one search per key (the organisation has about 18,000 open pull requests, so a search of all of them is not an
-    option). mode "full": the open, non-draft ones active within ACTIVE_DAYS days. mode "delta-open": the open ones of any draft state updated since `since` (UTC, ISO with time);
+    option). mode "full": every open, non-draft one, whatever its last activity (the old pending reviews are the point). mode "delta-open": the open ones of any draft state updated since `since` (UTC, ISO with time);
     mode "delta-closed": the closed or merged ones updated since `since` (they leave the list). A search that is over the cap is split by creation date. Raises when the count GitHub reports for a search and the
     count received differ: a short list is never passed off as the whole list. Returns (nodes without duplicates, the sum of the counts GitHub reported; a pull request that names two keys is counted by both searches)."""
     seen, total_found = {}, 0
@@ -297,7 +299,7 @@ def fetch_nodes(tok: str, keys, org: str = ORG, post=None, sleep=time.sleep, mod
         return a + b, fa + fb
     for k in keys:
         if mode == "full":
-            base = f"org:{org} is:pr is:open draft:false updated:>={(dt.datetime.now(IL).date() - dt.timedelta(days=ACTIVE_DAYS)).isoformat()} {k} in:title,body"
+            base = f"org:{org} is:pr is:open draft:false {k} in:title,body"
         else:
             base = f"org:{org} is:pr is:{'open' if mode == 'delta-open' else 'closed'} updated:>={since} {k} in:title,body"
         nodes, found = window(base, dt.date(2015, 1, 1), dt.date.today() + dt.timedelta(days=1))
@@ -409,6 +411,8 @@ def delta_base(previous: dict | None, now: dt.datetime) -> dict | None:
         return None
     if any("tm" not in r or "pd" not in r for r in p["list"]):        # a list kept from before the teams and pods were read: read everything once
         return None
+    if p.get("scope") != "all-open":                                  # a list kept from the 14-day window holds no old pending reviews: read everything once
+        return None
     for field in ("at", "fullAt"):
         t = _when(p.get(field))
         if t is None or not (-1 <= (now - t).total_seconds() / 3600 <= FULL_EVERY_HOURS):
@@ -417,10 +421,9 @@ def delta_base(previous: dict | None, now: dt.datetime) -> dict | None:
 
 
 def merge(old: list, fresh: list, touched: set, now: dt.datetime) -> list:
-    """The earlier list without every pull request the delta touched (updated, closed, merged, turned draft, newly labelled ...), plus the freshly evaluated ones, and without records
-    whose last activity is now older than ACTIVE_DAYS days."""
-    horizon = (now.astimezone(IL).date() - dt.timedelta(days=ACTIVE_DAYS)).isoformat()
-    return [r for r in old if (r["r"], r["n"]) not in touched and (r.get("up") or "") >= horizon] + fresh
+    """The earlier list without every pull request the delta touched (updated, closed, merged, turned draft, newly labelled ...), plus the freshly evaluated ones. A pull request nobody
+    touched stays however old it is: Needs Attention lists the old pending reviews."""
+    return [r for r in old if (r["r"], r["n"]) not in touched] + fresh
 
 
 def closed_week_section(tok: str, keys, now: dt.datetime, post=None, sleep=time.sleep) -> dict:
@@ -454,11 +457,11 @@ def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous:
             drop = {k: base.get(k, 0) for k in ("drafts", "bots", "labelled", "noKey")}
             print(f"pull requests (delta since {since}): {len(opened)} open and {len(closed)} closed or merged changed; list {len(base['list'])} -> {len(merged)}", flush=True)
             extra = closed_week_section(tok, keys, now, post, sleep)
-            return {"org": ORG, "at": at, "fullAt": base["fullAt"], "mode": "delta", "activeDays": ACTIVE_DAYS, "found": len(merged) + sum(drop.values()), "kept": len(merged), **drop, **extra, "list": merged}
+            return {"org": ORG, "at": at, "fullAt": base["fullAt"], "mode": "delta", "scope": "all-open", "activeDays": ACTIVE_DAYS, "found": len(merged) + sum(drop.values()), "kept": len(merged), **drop, **extra, "list": merged}
         nodes, found = fetch_nodes(tok, keys, post=post, sleep=sleep)
         recs, cnt = reduce_nodes(nodes, keys)
         extra = closed_week_section(tok, keys, now, post, sleep)
-        return {"org": ORG, "at": at, "fullAt": at, "mode": "full", "activeDays": ACTIVE_DAYS, "found": len(nodes), "kept": len(recs), **cnt, **extra, "list": recs}
+        return {"org": ORG, "at": at, "fullAt": at, "mode": "full", "scope": "all-open", "activeDays": ACTIVE_DAYS, "found": len(nodes), "kept": len(recs), **cnt, **extra, "list": recs}
     except PrFeedError as exc:
         print(f"warning: pull requests not read: {exc}", flush=True)        # the owner's build log only: the page gets the generic line
         return {"org": ORG, "at": at, "unavailable": PUBLIC_REASON}
