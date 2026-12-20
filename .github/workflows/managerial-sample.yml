@@ -1,0 +1,26 @@
+name: Management view sample (to Kobi only)
+# Manual. Sends ONE management-view sample to a single fixed recipient, built on GitHub exactly like the daily run.
+# Nothing goes to subscribers and no once-a-day state is recorded.
+on:
+  workflow_dispatch:
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Send the sample
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          TEAMS_FLOW_URL: ${{ secrets.TEAMS_FLOW_URL }}
+          SNOOZE_FLOW_URL: ${{ secrets.SNOOZE_FLOW_URL }}
+          PR_DATA_TOKEN: ${{ secrets.PR_DATA_TOKEN }}
+        run: |
+          python main.py --managerial-summary-to kobi.cohen@nice.com --project PMN --project CXCO --project CXSUP --project CXWFM
