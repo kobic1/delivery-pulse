@@ -58,3 +58,20 @@ def test_headcount_file_must_be_fresh(monkeypatch):
     assert m.headcount_from_repo("r", "b", "f", "t") is None
     monkeypatch.setattr(m, "load_rows", lambda **k: None)
     assert m.headcount_from_repo("r", "b", "f", "t") is None
+
+
+def test_draft_prs_are_not_counted():
+    # row "old open" (repo r, #1) is a draft -> nothing left waiting for Ann
+    assert waiting_by_project(_data(), ["Ann Lee"], days=7, drafts={("r", 1)})["PMN"] == 0
+    assert waiting_by_project(_data(), ["Ann Lee"], days=7, drafts=None)["PMN"] == 1
+
+
+def test_drafts_file_must_be_fresh(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from src.messaging import pr_waiting as m
+    def doc(h):
+        return {"fetched_at": (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ"), "drafts": ["repo-a#12"]}
+    monkeypatch.setattr(m, "load_rows", lambda **k: doc(10))
+    assert m.drafts_from_repo("r", "b", "f", "t") == {("repo-a", 12)}
+    monkeypatch.setattr(m, "load_rows", lambda **k: doc(200))
+    assert m.drafts_from_repo("r", "b", "f", "t") is None

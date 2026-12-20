@@ -6,6 +6,8 @@ management view matches what a manager sees when they open it:
   * a PR is "waiting" when it is still open and was created more than N calendar days ago
     (age = today - created date);
   * the window is the last 90 days (PRs created in it);
+  * draft PRs are left out (the list of open drafts comes from the pipeline; when it is not available
+    the count is made without this filter);
   * a developer is listed only when their name is in the WFM R&D headcount (Otel) - the page's
     "WFM org" rule; automation accounts keep their own rule and are not filtered by it;
   * a project maps to a dashboard Product (PRODUCT_PROJECTS) and the PRs counted are those of
@@ -77,7 +79,7 @@ def load_rows(path: str | None = None, repo: str | None = None, ref: str = "data
 
 
 def waiting_by_project(data: dict, headcount: list[str] | None = None, days: int = 7,
-                       today: date | None = None) -> dict[str, int]:
+                       today: date | None = None, drafts: set[tuple[str, int]] | None = None) -> dict[str, int]:
     """{project key: number of open PRs older than `days`} for every project with a Product.
     Without a headcount the WFM-org rule is not applied (the count can then be slightly higher
     than the dashboard's: on the current data only PMN differs, by one PR)."""
@@ -152,6 +154,7 @@ def waiting_by_project(data: dict, headcount: list[str] | None = None, days: int
         n = sum(
             1 for r in period
             if r[4] == 0 and pidx[r[0]]["login"] in keep and (today - date.fromisoformat(r[2])).days > days
+            and not (drafts and (data["repos"][r[1]], r[6]) in drafts)   # draft PRs are not waiting for anyone
         )
         for k in pkeys:
             out[k] = n
@@ -236,4 +239,26 @@ def headcount_from_repo(repo: str | None, ref: str, file: str, token: str | None
         return [str(n) for n in doc["names"]]
     except Exception as exc:  # noqa: BLE001
         logger.warning("Otel headcount file unreadable: %s", exc)
+        return None
+
+
+def drafts_from_repo(repo: str | None, ref: str, file: str, token: str | None,
+                     max_age_hours: int = 96) -> set[tuple[str, int]] | None:
+    """Open draft PRs as {(repo name, number)}, written nightly by the pipeline. None when the file is
+    missing or older than `max_age_hours` (the caller then counts without the draft filter)."""
+    doc = load_rows(repo=repo, ref=ref, file=file, token=token)
+    try:
+        if not doc or "drafts" not in doc:
+            return None
+        fetched = datetime.fromisoformat(str(doc["fetched_at"]).replace("Z", "+00:00"))
+        if (datetime.now(timezone.utc) - fetched).total_seconds() / 3600 > max_age_hours:
+            logger.warning("Open-drafts list is older than %d h - not used", max_age_hours)
+            return None
+        out = set()
+        for item in doc["drafts"]:
+            name, _, num = str(item).rpartition("#")
+            out.add((name, int(num)))
+        return out
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Open-drafts file unreadable: %s", exc)
         return None

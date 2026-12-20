@@ -30,7 +30,7 @@ from src.ingestion.jira_client import JiraClient
 from src.ingestion.people_registry import PeopleRegistry
 from src.messaging.formatter import MessageFormatter
 from src.messaging.managerial_summary import ManagerialSummaryReporter
-from src.messaging.pr_waiting import fetch_headcount, headcount_from_repo, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
+from src.messaging.pr_waiting import drafts_from_repo, fetch_headcount, headcount_from_repo, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
 from src.models import JiraUser
 from src.rules.engine import RuleEngine
 from src.scheduler.runner import AlertScheduler
@@ -244,7 +244,13 @@ def build_managerial_reporter(
                     os.environ.get("PR_DATA_TOKEN"), int(pr_cfg.get("headcount_max_age_hours", 48)),
                 )
         if data:
-            pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)))
+            drafts = drafts_from_repo(
+                pr_cfg.get("data_repo"), pr_cfg.get("data_ref", "data"),
+                pr_cfg.get("drafts_file", "open_drafts.json"), os.environ.get("PR_DATA_TOKEN"),
+            )
+            if drafts is None:
+                logger.warning("Open-drafts list unavailable - draft PRs are not excluded from the PR line")
+            pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)), drafts=drafts)
             logger.info("PR waiting counts computed for %d project(s)", len(pr_waiting))   # no figures: the Actions log is public
         else:
             logger.warning("PR waiting data unavailable - the PR line is omitted from the summary")
