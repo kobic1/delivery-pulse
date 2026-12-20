@@ -104,6 +104,9 @@ def gql(tok: str, variables: dict, post=None, sleep=time.sleep) -> dict:
         try:
             with (post or urllib.request.urlopen)(req, timeout=60) as r:
                 res = json.loads(r.read())
+            if res.get("errors") and attempt < 3 and "search" in (res.get("data") or {}):
+                # a partial answer (GitHub timed the search out: a count with fewer or no rows): retry with a smaller page
+                sleep(5 * 3 ** attempt); variables["n"] = max(5, variables["n"] // 2); continue
             break
         except urllib.error.HTTPError as exc:
             if exc.code in (502, 503, 504) and attempt < 3:
@@ -290,10 +293,12 @@ def fetch_nodes(tok: str, keys, org: str = ORG, post=None, sleep=time.sleep, mod
         q = f"{base} created:{lo.isoformat()}..{hi.isoformat()} sort:created-asc"
         total = gql(tok, {"q": q, "after": None, "n": 1}, post)["search"]["issueCount"]
         if total <= SEARCH_CAP or lo >= hi:
-            nodes, found = search_all(tok, q, sleep, post)
-            if len(nodes) != found:
-                raise PrFeedError(f"GitHub reports {found} pull requests for one search, {len(nodes)} were received")
-            return nodes, found
+            for attempt in range(3):
+                nodes, found = search_all(tok, q, sleep, post)
+                if len(nodes) == found:
+                    return nodes, found
+                sleep(5 * 3 ** attempt)     # the count and the rows come from different places: ask again before giving up
+            raise PrFeedError(f"GitHub reports {found} pull requests for one search, {len(nodes)} were received")
         mid = lo + (hi - lo) / 2
         a, fa = window(base, lo, mid); b, fb = window(base, mid + dt.timedelta(days=1), hi)
         return a + b, fa + fb
