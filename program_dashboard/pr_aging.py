@@ -441,6 +441,102 @@ def closed_week_section(tok: str, keys, now: dt.datetime, post=None, sleep=time.
         return {"closedWeekUnavailable": True}
 
 
+# ---- The feed file: the pull requests from the GitHub Power BI dataset instead of a search per Jira key (2026-12-21) ----------------------------------------------------------------------
+# One search per key (about 3,800) takes more than an hour on the org's static-IP runner. A scheduled Claude routine reads the open pull requests, and the ones closed this week, from the GitHub
+# Power BI dataset and writes them to a feed file (PR_FEED_FILE); the build then reads that file and calls GitHub for nothing. What the dataset does not hold is left out and said so: the review
+# decision (approved / changes requested), the checks, the labels and the description (a key written only in the description is missed). A feed older than FEED_MAX_HOURS is not used.
+FEED_MAX_HOURS = 30
+FEED_URL_RX = re.compile(r"https://github\.com/([^/]+)/([^/]+)/pull/(\d+)")
+
+
+def feed_ts(value) -> str | None:
+    """A feed timestamp as ISO UTC with a Z: the feed carries ISO text (with or without the Z), or the dataset's 'M/D/YYYY h:mm:ss AM' text. A time without a zone is UTC."""
+    if not value:
+        return None
+    text = str(value).strip()
+    try:
+        if "/" in text:
+            when = dt.datetime.strptime(text, "%m/%d/%Y %I:%M:%S %p")
+        else:
+            when = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.timezone.utc)
+    return when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def feed_age_hours(feed: dict, now: dt.datetime) -> float | None:
+    at = feed_ts((feed or {}).get("generatedAt"))
+    return None if not at else (now - dt.datetime.fromisoformat(at.replace("Z", "+00:00"))).total_seconds() / 3600
+
+
+def load_feed(path: str | None, now: dt.datetime) -> dict | None:
+    """The feed file when it is there, readable, of this organisation and not older than FEED_MAX_HOURS; otherwise None (and the build reads GitHub). Never raises."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        feed = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        print("warning: the pull request feed file is unreadable; GitHub is read instead", flush=True)
+        return None
+    age = feed_age_hours(feed, now)
+    if not isinstance(feed, dict) or feed.get("org", ORG) != ORG or age is None or not (-1 <= age <= FEED_MAX_HOURS):
+        print(f"warning: the pull request feed is not usable (age {None if age is None else round(age, 1)} h, limit {FEED_MAX_HOURS} h); GitHub is read instead", flush=True)
+        return None
+    return feed
+
+
+def _feed_common(row: dict):
+    m = FEED_URL_RX.match(row.get("u") or "")
+    if not m or m.group(1) != ORG:
+        return None
+    created = feed_ts(row.get("c"))
+    if not created:
+        return None
+    head = row.get("h") or ""
+    return {"number": int(m.group(3)), "title": row.get("t") or "", "createdAt": created, "isDraft": False, "headRefName": head.split(":", 1)[1] if ":" in head else head,
+            "bodyText": "", "author": {"__typename": "Bot" if row.get("b") == "Y" else "User", "login": row.get("a") or ""}, "repository": {"name": m.group(2)}, "labels": {"nodes": []}}
+
+
+def feed_open_nodes(feed: dict) -> list:
+    """The open pull requests of the feed in the shape of a GitHub search result, so reduce_nodes treats them like the real thing. A pull request made as a draft carries the time it was marked
+    ready (the wait starts then); the last activity is the latest of its creation, ready and first review times."""
+    out = []
+    for row in feed.get("open") or []:
+        n = _feed_common(row)
+        if not n:
+            continue
+        ready, reviews = feed_ts(row.get("r")), [feed_ts(row.get("fh")), feed_ts(row.get("fb"))]
+        n.update({"updatedAt": max(filter(None, [n["createdAt"], ready, *reviews])), "reviewDecision": None, "latestReviews": {"totalCount": 1 if any(reviews) else 0}, "commits": {"nodes": []},
+                  "timelineItems": {"nodes": [{"createdAt": ready}] if (row.get("d") == "Y" and ready) else []}})
+        out.append(n)
+    return out
+
+
+def feed_closed_nodes(feed: dict, since_day: dt.date) -> list:
+    """The pull requests of the feed closed or merged from `since_day` (Israel time) on, in the shape reduce_closed reads."""
+    out = []
+    for row in feed.get("closed") or []:
+        n, closed = _feed_common(row), feed_ts(row.get("x"))
+        if n and closed and day_il(closed) >= since_day.isoformat():
+            n.update({"closedAt": closed, "timelineItems": {"nodes": []}})
+            out.append(n)
+    return out
+
+
+def collect_from_feed(feed: dict, keys, now: dt.datetime) -> dict:
+    """The payload section DATA.prs from the feed: the same fields as a GitHub read, mode "feed"; the closed week from the feed's closed list."""
+    at = now.isoformat(timespec="minutes")
+    nodes = feed_open_nodes(feed)
+    recs, cnt = reduce_nodes(nodes, keys)
+    today = now.astimezone(IL).date()
+    closed = {"closedWeek": reduce_closed(feed_closed_nodes(feed, today - dt.timedelta(days=6)), keys)} if "closed" in feed else {"closedWeekUnavailable": True}
+    print(f"pull requests (feed {feed.get('source', '?')}, generated {feed.get('generatedAt')}): {len(nodes)} open read, {len(recs)} with a project key; closed this week: {len(closed.get('closedWeek', []))}", flush=True)
+    return {"org": ORG, "at": at, "fullAt": at, "mode": "feed", "scope": "all-open", "activeDays": ACTIVE_DAYS, "found": len(nodes), "kept": len(recs), **cnt, **closed, "list": recs}
+
+
+
 def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous: dict | None = None, now: dt.datetime | None = None) -> dict:
     """The payload section DATA.prs: the records, how many were found and dropped (so the page can show what it did not check), and when. On any failure the section
     carries `unavailable` instead of a list: the page then says the pull requests were not checked, never that nothing is waiting.
@@ -449,6 +545,9 @@ def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous:
     now = now or dt.datetime.now().astimezone()
     at = now.isoformat(timespec="minutes")
     _waited[0] = 0
+    feed = load_feed(os.environ.get("PR_FEED_FILE", "").strip(), now)
+    if feed:
+        return collect_from_feed(feed, keys, now)
     try:
         tok = tok or token()
         base = delta_base(previous, now)
