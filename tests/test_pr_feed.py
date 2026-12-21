@@ -78,7 +78,7 @@ def test_load_feed_refuses_old_missing_broken_and_foreign_feeds(tmp_path, capsys
 
 
 def test_collect_uses_the_feed_and_never_calls_github(tmp_path, monkeypatch):
-    path = tmp_path / "f.json"; path.write_text(json.dumps(feed([row(1)], [])))
+    path = tmp_path / "f.json"; path.write_text(json.dumps(feed([row(1)], [], keys=KEYS)))
     monkeypatch.setenv("PR_FEED_FILE", str(path))
     monkeypatch.setattr(P, "gql", lambda *a, **k: (_ for _ in ()).throw(AssertionError("GitHub was called")))
     monkeypatch.setattr(P, "token", lambda: (_ for _ in ()).throw(AssertionError("a token was asked for")))
