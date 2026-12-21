@@ -471,8 +471,9 @@ def feed_age_hours(feed: dict, now: dt.datetime) -> float | None:
     return None if not at else (now - dt.datetime.fromisoformat(at.replace("Z", "+00:00"))).total_seconds() / 3600
 
 
-def load_feed(path: str | None, now: dt.datetime) -> dict | None:
-    """The feed file when it is there, readable, of this organisation and not older than FEED_MAX_HOURS; otherwise None (and the build reads GitHub). Never raises."""
+def load_feed(path: str | None, now: dt.datetime, keys=None) -> dict | None:
+    """The feed file when it is there, readable, of this organisation, not older than FEED_MAX_HOURS and (when `keys` is given) read for every one of those keys; otherwise None (and the build reads
+    GitHub). A feed without a list of keys is not trusted for a key set: it would show no pull requests for a project the feed never read. Never raises."""
     if not path or not os.path.isfile(path):
         return None
     try:
@@ -484,6 +485,12 @@ def load_feed(path: str | None, now: dt.datetime) -> dict | None:
     if not isinstance(feed, dict) or feed.get("org", ORG) != ORG or age is None or not (-1 <= age <= FEED_MAX_HOURS):
         print(f"warning: the pull request feed is not usable (age {None if age is None else round(age, 1)} h, limit {FEED_MAX_HOURS} h); GitHub is read instead", flush=True)
         return None
+    if keys is not None:
+        have = {str(k).upper() for k in feed.get("keys") or []}
+        missing = sorted({str(k).upper() for k in keys} - have)
+        if missing:
+            print(f"warning: the pull request feed was not read for {', '.join(missing)}; GitHub is read instead", flush=True)
+            return None
     return feed
 
 
@@ -545,7 +552,7 @@ def collect(keys, tok: str | None = None, post=None, sleep=time.sleep, previous:
     now = now or dt.datetime.now().astimezone()
     at = now.isoformat(timespec="minutes")
     _waited[0] = 0
-    feed = load_feed(os.environ.get("PR_FEED_FILE", "").strip(), now)
+    feed = load_feed(os.environ.get("PR_FEED_FILE", "").strip(), now, keys)
     if feed:
         return collect_from_feed(feed, keys, now)
     try:
