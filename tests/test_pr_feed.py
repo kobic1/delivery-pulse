@@ -91,3 +91,14 @@ def test_a_stale_feed_falls_back_to_the_github_read(tmp_path, monkeypatch):
     monkeypatch.setenv("PR_FEED_FILE", str(path))
     monkeypatch.setattr(P, "token", lambda: (_ for _ in ()).throw(P.PrFeedError("no token in the test")))
     assert P.collect(KEYS, now=NOW)["unavailable"]
+
+
+def test_load_feed_needs_every_asked_key_in_the_feed(tmp_path, capsys):
+    path = tmp_path / "f.json"
+    path.write_text(json.dumps(feed(keys=["cxrec", "CXQM", "CXFI", "PMN"])))
+    assert P.load_feed(str(path), NOW, ["CXREC", "PMN"]) is not None                # case does not matter, a superset is fine
+    assert P.load_feed(str(path), NOW, ["CXREC", "CXCO"]) is None                   # CXCO was never read: GitHub is read instead
+    assert "CXCO" in capsys.readouterr().out
+    path.write_text(json.dumps(feed()))                                            # a feed that does not say which keys it holds is not trusted for a key set
+    assert P.load_feed(str(path), NOW, ["CXREC"]) is None
+    assert P.load_feed(str(path), NOW) is not None                                  # no keys asked: as before
