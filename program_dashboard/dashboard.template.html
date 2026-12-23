@@ -1259,7 +1259,7 @@ function readParams(h) {
   { const d = (list("dc") || []).filter(x => DC_IDS.includes(x)); if (d.length) state.dc = new Set(d); }      // dc=1 or dc=2; an empty or unknown value reads as both (a link of the older two-checkbox control reads the same way). An older link with c=... (a removed filter) is not read
   { const pd = state.projects.size === 1 ? (list("pd") || []) : [];      // pd=<pod>|<pod>|~none: the Cycles pod filter, read only with exactly one project selected; a pod the project does not have is not accepted
     if (pd.length) { const known = new Set([...(podRegistry().per[[...state.projects][0]] || [])].map(l => l.toLowerCase())); const ok = pd.map(x => x.toLowerCase()).filter(x => x === CY_NOPOD || known.has(x)); if (ok.length) state.pods = new Set(ok); } }
-  { const cm = (list("cm") || []).map(x => Object.keys(CY_CM_TOK).find(k => CY_CM_TOK[k] === x.toLowerCase())).filter(Boolean); if (cm.length && cm.length < COMMIT.length) state.cyCm = new Set(cm); }      // cm=committed|notset|stretch: the Cycles Commitment Type filter (all three chosen is no filter)
+  { const cm = (list("cm") || []).map(x => Object.keys(CY_CM_TOK).find(k => CY_CM_TOK[k] === x.toLowerCase())).filter(Boolean); if (cm.length && cm.length < COMMIT.length) state.cyCm = new Set(cm); }      // cm=committed|notset|stretch: the Cycles Commitment Type choice (all three chosen is no filter)
   { const known = new Set(DATA.epics.map(e => e.s)), st = (list("st") || []).filter(x => known.has(x)); if (st.length) state.cySt = new Set(st); }      // st=<status>|<status>: the Cycles Status filter; a status no epic has is not accepted
   if (["all", "yes"].includes(h.get("ax"))) state.ax = h.get("ax"); else if (h.get("ax") === "1") state.ax = "all";      // ax=1 is an older link: it opened with accessibility bugs included
   if (h.get("bp") === "none") state.bugPri = new Set(); else { const bp = (list("bp") || []).filter(x => PRI_ALL.includes(x)); if (bp.length) state.bugPri = new Set(bp); }
@@ -1286,7 +1286,7 @@ function serialize() {
   { const ar = hasAreas() && PRODUCT === "cxone" ? areaNow() : null; if (ar) h.set("a", ar.name); }      // the area chosen (its teams are in t= too)
   if (state.dc.size !== DC_IDS.length) h.set("dc", DC_IDS.filter(x => state.dc.has(x)).join("|"));      // omitted when both cycles are shown
   if (state.pods.size && state.projects.size === 1) h.set("pd", [...state.pods].sort().join("|"));      // the Cycles pod filter: only with one project selected
-  if (cyCmOn()) h.set("cm", COMMIT.filter(c => state.cyCm.has(c)).map(c => CY_CM_TOK[c]).join("|"));      // the Cycles Commitment Type filter: omitted when none or all three are chosen
+  if (cyCmOn()) h.set("cm", COMMIT.filter(c => state.cyCm.has(c)).map(c => CY_CM_TOK[c]).join("|"));      // the Cycles Commitment Type choice: omitted when none or all three are chosen
   if (state.cySt.size) h.set("st", [...state.cySt].sort((a, b) => cyStOrder(a) - cyStOrder(b) || a.localeCompare(b)).join("|"));      // the Cycles Status filter, in workflow order
   if (state.ax !== "no") h.set("ax", state.ax);
   if (state.bugPri.size !== PRI_ALL.length) h.set("bp", state.bugPri.size ? [...state.bugPri].join("|") : "none");

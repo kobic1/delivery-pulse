@@ -508,9 +508,10 @@ def test_the_cycles_banner_is_the_heading_of_the_headline_tiles_and_the_tiles_do
 # ---------------------------------------------------------------------------------------------- the Cycles section is one page: no detail views, no Find box, no status chips
 def test_the_cycles_detail_views_and_their_machinery_are_gone():
     for gone in ("cyOpen(", "cyBack(", "cyPush(", "cyRestore(", "cyJump(", "cyFilterBar", "cyListsHtml", "cyRenderLists", "cyRenderPanel", "cyStatus(", "cyStatusIds", "cyFindMarks", "cyFindSync", "CY_FIND",
-                 'id="cy-find"', "cy-crumb", "cyConcerns", "cyGroupHtml", "cyGroupData", "cyEpicTable", "cyBugsOpen", "cySanitise", "state.cy", "data-cyact=\"open\"", "Epics with Flags", "Back to Overview",
+                 'id="cy-find"', "cy-crumb", "cyConcerns", "cyGroupHtml", "cyGroupData", "cyEpicTable", "cyBugsOpen", "cySanitise", "data-cyact=\"open\"", "Epics with Flags", "Back to Overview",
                  "Open a name for its epics", "cy-gkpis", "cy-fbar", "cyNotes"):
         assert gone not in TEMPLATE, gone
+    assert not re.search(r"state\.cy(?!Cm\b|St\b)", TEMPLATE), "a Cycles state key other than the Commitment Type and Status choice (state.cyCm, state.cySt)"
     cy = BLOCKS["cy"]
     for gone in ("detail view", "status chip", "Find", "More detail", "Epics with Flags", "Open bugs", "EDCT"):
         assert gone not in cy, gone
@@ -599,9 +600,10 @@ def test_the_pod_filter_is_one_state_one_address_key_one_place_in_the_model():
     assert "function projChanged(el) {\n  state.pods = new Set();" in TEMPLATE                                      # the choice belongs to one project
     assert "const cyPodsOn = () => state.pods.size > 0 && state.projects.size === 1 && cyLabelsReady();" in TEMPLATE
     build = re.search(r"function cyBuild\(\) \{.*?\n\}\n", TEMPLATE, re.S).group(0)
-    assert "let eps = every.filter(cyPodPass);" in build and build.count("cyPodPass") == 1                         # applied ONCE, where the model is built
+    assert "const pre = every.filter(cyPodPass);" in build and build.count("cyPodPass") == 1                         # applied ONCE, where the model is built
+    assert "let eps = pre.filter(cyFltPass);" in build and build.count("cyFltPass") == 1                         # the Commitment Type and Status choice: once too, right after the pods
     assert "!cyPodsOn() || (e.pl.length ? e.pl.some(l => state.pods.has(l.toLowerCase())) : state.pods.has(CY_NOPOD))" in TEMPLATE
-    assert '[cyNodeClause(g), cyPodFilterQ(), w].filter(Boolean)' in TEMPLATE                                    # every cyQ link carries the same filter
+    assert '[cyNodeClause(g), cyPodFilterQ(), cyFltQ(), w].filter(Boolean)' in TEMPLATE                                    # every cyQ link carries the same filter
     assert 'id="g-cypod"' in TEMPLATE and 'id="cy-podsline"' in TEMPLATE and 'id="cy-podnote"' not in TEMPLATE
     assert TEMPLATE.index('id="cy-banner"') < TEMPLATE.index('id="g-cypod"') < TEMPLATE.index('id="cy-kpis1"')
     for said in ("Pods chosen: ${names.length > 3 ? `${names.length} pods` : esc(names.join(\", \"))}. Tiles and tables count only their epics.",
