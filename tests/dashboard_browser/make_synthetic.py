@@ -928,7 +928,7 @@ def ft_sample(data: dict) -> dict:
         gs = list(dict.fromkeys(("Beta" if re.match(r"^(LO|B|M)\d+$", k) else k[:2]) for k in ks if not re.match(r"^C\d+$", k))) or ["C clusters"]
         title = f"Enable {r} FTs on {t} {c}".strip() if r != "27.1" else f"{r} FT Enablement on {t}"
         ev.append({"d": (today + dt.timedelta(days=off)).isoformat(), "s": s, "f": f, "r": r, "t": t, "c": c, "n": "", "k": ks, "g": gs, "raw": title})
-    return {"asOf": dt.datetime.now(IL).isoformat(timespec="minutes"), "events": ev}
+    return {"asOf": data["generated"], "events": ev}      # the fixture's own stamp, not the clock: two loads a minute apart must draw the same "as of" (usage_the_state_and_the_page_are_the_same_with_and_without_logging compares every word)
 
 
 
