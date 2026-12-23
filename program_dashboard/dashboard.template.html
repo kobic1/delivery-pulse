@@ -1054,7 +1054,6 @@ footer.f b { color:var(--ink); }
   <div id="uv-body" hidden><p class="cap" id="uv-stamp" role="status"></p><div id="uv-out"></div></div>
 </aside>
 <footer class="f gutter" id="footer"></footer>
-<div id="uv-room" aria-hidden="true" style="height:0"></div>
 <button type="button" class="totop" id="totop" aria-label="Back to Top" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v2.5H4zM12 7.5l-7 7 1.8 1.8 3.9-3.9V21h2.6v-9.6l3.9 3.9 1.8-1.8z"/></svg><span class="tt">Back to Top</span></button>
 
 <script>
@@ -6444,17 +6443,12 @@ const UV = (() => {
     const box = $("usageview"), tg = $("uv-toggle"), rf = $("uv-refresh"), body = $("uv-body"); if (!box || !tg || !rf || !body) return;
     box.hidden = false;
     const show = open => { body.hidden = !open; rf.hidden = !open; tg.textContent = open ? "Hide usage" : "Show usage"; tg.setAttribute("aria-expanded", String(open)); return open && !loaded ? load() : Promise.resolve(); };
-    tg.onclick = () => { if (!body.hidden) { const r = $("uv-room"); if (r) r.style.height = "0px"; } show(body.hidden); };      // closing the view drops the blank room the link added
+    tg.onclick = () => { show(body.hidden); };
     rf.onclick = () => load();
     const link = $("uv-link"), strip = $("secnav");      // the owner's entry in the Section Strip: opens the view and scrolls to it
     if (link && strip) {
       link.hidden = false; strip.classList.add("hasuv");
-      const room = $("uv-room");
-      const toView = () => {
-        const top = box.getBoundingClientRect().top + window.scrollY - (typeof STICK === "number" ? STICK : 0) - 8;
-        if (room) { const short = top - (document.documentElement.scrollHeight - room.offsetHeight - window.innerHeight); room.style.height = Math.max(0, Math.ceil(short)) + "px"; }      // the view is last on the page: a short report leaves too little page below it to scroll it under the strip, so add blank room
-        window.scrollTo({top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
-      };
+      const toView = () => window.scrollTo({top: box.getBoundingClientRect().top + window.scrollY - (typeof STICK === "number" ? STICK : 0) - 8, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
       link.onclick = ev => { ev.preventDefault(); const ready = show(true); toView(); ready.then(toView); tg.focus({preventScroll: true}); };      // again once the figures are drawn: the page is longer then
     }
   }

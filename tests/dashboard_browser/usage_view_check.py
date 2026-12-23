@@ -172,9 +172,12 @@ def _(t: T):
     ch.js("document.getElementById('uv-link').click()")
     t.check(wait_read(ch), "the Usage link did not open the view and read the records: " + stamp(ch))
     # wait for the smooth scroll to settle under the same limit the check below uses (a slower runner was still moving when this waited only for half the window)
-    ch.wait_for("(() => { const r = document.getElementById('usageview').getBoundingClientRect(); return r.top < 400; })()", 8)
-    top = ch.js("Math.round(document.getElementById('usageview').getBoundingClientRect().top)")
-    t.check(isinstance(top, (int, float)) and top < 400, f"the view is not scrolled into place after the link: top {top}")
+    # the link lands the view just under the sticky stack (STICK + 8). STICK depends on how the filter bar wraps with the runner's fonts:
+    # 164 px on a Mac, much taller on the Linux runner, so a fixed limit (top < 400) failed there although the view was in place
+    lim = "(STICK + 8 + 2)"
+    ch.wait_for(f"document.getElementById('usageview').getBoundingClientRect().top <= {lim}", 8)
+    top, stick = ch.js("[Math.round(document.getElementById('usageview').getBoundingClientRect().top), STICK]")
+    t.check(isinstance(top, (int, float)) and top <= stick + 10 and top < 900, f"the view is not scrolled into place after the link: top {top}, sticky stack {stick}")
     ch.js("document.getElementById('uv-link').click()")
     time.sleep(0.4)
     t.check(len(reads(ch)) == 1, "a second click on the link read again")
