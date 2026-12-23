@@ -47,7 +47,7 @@ MODEL_JS = r"""(() => {
     const g = sc.g, inG = e => !g || e.gs.includes(g.id), planned = M.planned().filter(inG), carry = M.carry().filter(inG);
     const s = cyStats(planned, carry);
     const add = (kind, list, arg) => { const u = cyQ(kind, g, c, arg); out.push({tag: sc.tag, kind: arg ? kind + ":w" + arg[2] : kind, jql: dec(u), len: u ? u.length : 0, exp: K(list)}); };
-    add("planned", s.planned); add("done", s.done); add("over", s.over); add("stale", s.staleIn); add("next", s.next); add("nextNs", s.nextNs);
+    add("planned", s.planned); add("done", s.done); add("notDone", s.planned.filter(e => !cyDone(e))); add("over", s.over); add("stale", s.staleIn); add("next", s.next); add("nextNs", s.nextNs);
     add("flag", s.flag); add("flagCarry", s.flagCarry); add("undated", s.un); add("undatedFlight", s.unFlight);
     add("nsSoon", (g ? g.epics : M.epics).filter(cyPodNs)); add("flightIn", (g ? g.epics : M.epics).filter(cyPodFlight));      // the Pods population: planned in the selected cycles
     if (g && g.level === "team") add("noPodFlight", g.epics.filter(e => cyPodFlight(e) && !e.pl.length));
@@ -295,7 +295,7 @@ def full_sweep() -> dict:
     return _cache["full"]
 
 
-KINDS = ["planned", "done", "over", "stale", "next", "nextNs", "flag", "flagCarry", "scope",
+KINDS = ["planned", "done", "notDone", "over", "stale", "next", "nextNs", "flag", "flagCarry", "scope",
          "week", "weekDone", "weekOpen", "after", "podWip", "podEpics", "podWipIn",
          "nsSoon", "nsSoonRfd", "flightIn", "noPodFlight", "podNoneFlight"]            # the last five: the links of the four proactive tiles and their lists
 GONE = ["due", "dueDone", "staleAll", "staleCarry", "carry", "noDue", "concerns", "podWith", "podNone"]     # the kinds of the removed tiles, columns and detail views: the page no longer builds them
@@ -526,7 +526,7 @@ def _(t: T):
         info = ch.js("""(() => { document.querySelector('[data-cyact="expall"]').click(); const th = [...document.querySelectorAll('#cy-ovtable > thead th')].map(x => x.textContent.trim());
             const cols = r => r.children.length; return {th, rows: [...document.querySelectorAll('#cy-ovtable > tbody > tr:not(.cyepicrow), #cy-ovtable > tfoot > tr')].map(cols), cap: document.querySelector('#cy-ovtable caption').textContent,
             tiles: [...document.querySelectorAll('#cy-kpis1 .l, #cy-kpis2 .l')].map(x => x.textContent.trim()), sixCss: [...document.styleSheets].some(s => { try { return [...s.cssRules].some(r => /\.kpis\.six/.test(r.cssText)); } catch (e) { return false; } })}; })()""")
-        t.check(info["th"] == ["Project, Team and Pod", "Teams or Pods", "Epics in Release", "Planned", "Done", "Overdue", "Due Next 7 Days"], f"{h}: the Overview columns are {info['th']}")
+        t.check(info["th"] == ["Project, Team and Pod", "Teams or Pods", "Epics in Release", "Planned", "Done", "Not Done", "Overdue", "Due Next 7 Days"], f"{h}: the Overview columns are {info['th']}")
         t.check(all(n == len(info["th"]) for n in info["rows"]), f"{h}: a row has {set(info['rows'])} cells, the header {len(info['th'])}")
         t.check(not any(x in info["cap"] for x in ("due so far", "Due so far")), f"{h}: the table caption still names Due so far")
         t.check(not any(any(x in lab for x in gone_text) for lab in info["tiles"]), f"{h}: a removed tile is still shown: {info['tiles']}")
