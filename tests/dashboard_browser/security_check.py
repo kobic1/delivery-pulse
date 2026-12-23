@@ -119,7 +119,7 @@ def page(mutate=None, template=None, security=True, old=False):
     data = MS.make(MS.il_today())
     data["build"] = {"sha": "abc1234", "dirty": False, "at": "2026-01-01T00:00+02:00"}
     if security is True:
-        data["security"] = snapshot(dt.date.fromisoformat(data["generated"][:10]), old=old)
+        data["security"] = snapshot(MS.il_today(), old=old)      # the page picks the running period from the real clock, not from data["generated"] (2 days back): dated from generated, the last sync fell in the previous week every Monday to Wednesday
     elif security is None:
         data["security"] = None
     if mutate:
@@ -180,7 +180,7 @@ def periods(now: dt.date, gran: str):
 
 def expected(data, projects=None, gran="week"):
     """[state, critical, high, medium, low, point day] per period."""
-    snap, now = data["security"], dt.date.fromisoformat(data["generated"][:10])
+    snap, now = data["security"], MS.il_today()      # the same clock as the page and snapshot()
     S = sel_mask(projects if projects is not None else data["projects"])
     bits = [i for i in range(len(snap["products"])) if S & (1 << i)]
     fs, pts, out = first_seen(snap), snap["points"], []
