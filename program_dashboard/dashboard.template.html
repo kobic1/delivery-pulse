@@ -4456,6 +4456,7 @@ function cyQ(kind, g, c, arg) {
     case "scope": w = ""; break;
     case "planned": w = span(S, E); break;
     case "done": w = span(S, E, " AND status = Done"); break;
+    case "notDone": w = span(S, E, ` AND ${ND}`); break;
     case "over": w = span(S, late, ` AND ${ND}`, true); break;
     case "stale": w = span(S, stale, ` AND ${ND}`, true); break;
     case "next": w = span(win[0], win[1], ` AND ${ND}`, true); break;
@@ -4538,7 +4539,7 @@ const cyCtPop = e => cyDone(e) && !e.ex && e.ed != null;
 const cyLong = e => cyCtPop(e) && e.ed > CY.longCycle;
 function cyStats(planned, carry) {
   const over = planned.filter(cyLate), next = cyNext(planned);
-  return {planned, done: planned.filter(cyDone), ctPop: planned.filter(cyCtPop), long: planned.filter(cyLong), over, staleIn: over.filter(cyStale), next, nextNs: next.filter(e => cls(e.s) === "notStarted"),
+  return {planned, done: planned.filter(cyDone), notDone: planned.filter(e => !cyDone(e)), ctPop: planned.filter(cyCtPop), long: planned.filter(cyLong), over, staleIn: over.filter(cyStale), next, nextNs: next.filter(e => cls(e.s) === "notStarted"),
     flag: planned.filter(e => e.fl && !cyDone(e)), flagCarry: carry.filter(e => e.fl), un: planned.filter(e => e.und), unFlight: planned.filter(e => e.und && cyInFlight(e))};
 }
 const cyWindow = () => `${CY.asOf} to ${cyAdd(CY.asOf, CY.next)}`;
@@ -4736,6 +4737,7 @@ function cyWeekly(M) {
 // ---- the Projects, Teams and Pods table
 const cyRowOf = g => g ? cyCtx(g) : "All epics, each once";           // the second line of a row's cycle numbers: which row they belong to
 const cyStatCells = (s, c, g) => `<td class="n">${cyNum(s.planned, `planned in ${c.name}`, cyRowOf(g), "planned", g, c)}</td><td class="n">${cyNum(s.done, `Done, planned in ${c.name}`, cyRowOf(g), "done", g, c)}</td>` +
+  `<td class="n">${cyNum(s.notDone, `planned in ${c.name} and not Done`, cyRowOf(g), "notDone", g, c)}</td>` +
   `<td class="n">${cyNum(s.over, `overdue in ${c.name}`, cyRowOf(g), "over", g, c)}</td><td class="n">${cyNum(s.next, `planned in the next ${CY.next} days, not Done`, cyRowOf(g), "next", g, c)}</td>`;
 const cyLabelTip = (n, count) => `${cyEp(count)} ${n.level === "project" ? `of ${n.name}` : n.level === "team" ? `of ${n.name}, ${n.project}` : n.virtual ? `with no pod label, ${n.team}, ${n.project}` : `with the pod label ${n.spellings.join(" or ")}, ${n.team}, ${n.project}`} in ${state.release}\nAll cycles, under the page filters${cyPodsOn() ? " and the chosen pods" : ""}.`;
 let CY_OPEN = null;                                              // the rows opened in the table (ids); null: the default, one project selected opens to its teams
@@ -4760,13 +4762,13 @@ function cyOverview(c, planned) {
     return `<tr class="cy${n.level}" id="cyr-${esc(n.id)}" data-id="${esc(n.id)}" data-par="${esc(n.parent)}" data-lvl="${n.level}" hidden>` +
       `<th scope="row"><span class="cyname-wrap" style="padding-left:${({project: 0, team: 22, pod: 44})[n.level]}px">${tgl}<span class="cyname">${esc(n.name)}</span></span>${shared.length ? `<div class="cysub" style="padding-left:${44 + 24}px">also with ${esc(shared.join(", "))}</div>` : ""}</th>` +
       `<td class="n">${esc(count)}</td><td class="n">${n.epics.length ? tlink(n.epics.length, href, tip) : "0"}</td>${cyStatCells(s, c, n)}</tr>` +
-      (cyListsEpics(n) ? `<tr class="cyepicrow" id="cye-${esc(n.id)}" data-id="${esc(n.id)}:epics" data-par="${esc(n.id)}" data-lvl="epics" hidden><td colspan="7">${cyEpicList(n)}</td></tr>` : "");
+      (cyListsEpics(n) ? `<tr class="cyepicrow" id="cye-${esc(n.id)}" data-id="${esc(n.id)}:epics" data-par="${esc(n.id)}" data-lvl="epics" hidden><td colspan="8">${cyEpicList(n)}</td></tr>` : "");
   };
   const tot = `<tr class="tot"><th scope="row">All Epics (Each Epic Once)</th><td></td><td class="n">${tlink(M.epics.length, jira({extra: cyPodFilterQ() || undefined}), `${cyEp(M.epics.length)} in ${state.release}\nUnder the page filters${cyPodsOn() ? " and the chosen pods" : ""}.`)}</td>${cyStatCells(cyStats(planned, []), c, null)}</tr>`;
   return `<div class="cyblock"><h3>Projects, Teams and Pods</h3>` +
     `<div class="cyfrow cytogglebar"><button type="button" class="btn link" data-cyact="expall">Expand All</button><button type="button" class="btn link" data-cyact="colall">Collapse All</button></div>` +
-    `<div class="tablewrap freeze" tabindex="0" role="region" aria-label="Projects, teams and pods for ${esc(c.name)}, scrolls sideways when it does not fit"><table class="cytable cypods" id="cy-ovtable"><caption class="sr">Projects with their teams and pods for ${esc(c.name)}: epics, planned, done, overdue and planned in the next ${CY.next} days. Each project, team and pod row can be expanded or collapsed; a pod lists its epics.</caption>` +
-    `<thead><tr><th scope="col">Project, Team and Pod</th><th scope="col" class="n">${tipFocus("Teams or Pods", "A project row counts its teams; a team row counts its pods.")}</th><th scope="col" class="n">${tipFocus("Epics in Release", "Each row counts its own epics once. An epic with two teams or several pods appears under each; the last row counts it once.")}</th><th scope="col" class="n">Planned</th><th scope="col" class="n">Done</th><th scope="col" class="n">Overdue</th><th scope="col" class="n">Due Next ${CY.next} Days</th></tr></thead>` +
+    `<div class="tablewrap freeze" tabindex="0" role="region" aria-label="Projects, teams and pods for ${esc(c.name)}, scrolls sideways when it does not fit"><table class="cytable cypods" id="cy-ovtable"><caption class="sr">Projects with their teams and pods for ${esc(c.name)}: epics, planned, done, not done, overdue and planned in the next ${CY.next} days. Each project, team and pod row can be expanded or collapsed; a pod lists its epics.</caption>` +
+    `<thead><tr><th scope="col">Project, Team and Pod</th><th scope="col" class="n">${tipFocus("Teams or Pods", "A project row counts its teams; a team row counts its pods.")}</th><th scope="col" class="n">${tipFocus("Epics in Release", "Each row counts its own epics once. An epic with two teams or several pods appears under each; the last row counts it once.")}</th><th scope="col" class="n">Planned</th><th scope="col" class="n">Done</th><th scope="col" class="n">Not Done</th><th scope="col" class="n">Overdue</th><th scope="col" class="n">Due Next ${CY.next} Days</th></tr></thead>` +
     `<tbody id="cy-ovbody">${order.map(rowOf).join("")}</tbody><tfoot>${tot}</tfoot></table></div></div>`;
 }
 function cyOvApply() {                                           // DOM only: which rows are shown and which arrows are open; the clicked row stays where it is
@@ -4804,6 +4806,7 @@ function cyDefs() {
       ["Planned date", `the due date. Only when an epic has no due date, the end of its Target Sprint. If neither, the epic is planned at the release end (the last day of W12), so it is in Delivery Cycle 2 and counted in W12. That date is assumed, not a commitment: the Planned tile and the last week row say how many epics have no planned date, and the burn-up leaves them out. When both exist and differ, the due date is used and the Target Sprint is ignored.`],
       ["Planned", `epics whose planned date is in the selected Delivery Cycles. With both selected, that is every epic planned from the release start to the release end, each counted once; the caption also counts epics planned after the release end.`],
       ["Done", `planned epics with the status Done.`],
+      ["Not Done", `planned epics whose status is not Done. Planned is Done plus Not Done; Overdue and Due Next ${CY.next} Days are parts of Not Done.`],
       [`Took over ${CY.longCycle} days`, `Done epics planned in the selected Delivery Cycles whose cycle time is more than ${CY.longCycle} days; cycle time as in Efficiency. Only Done epics that have a cycle time count, and epics in ${esc(AI_EXCL_TEXT)} are left out, as in Cycle Time per Release. The share is out of those epics.`],
       ["Overdue", `planned in the selected Delivery Cycles, before the as-of date, and not Done. An epic with no planned date is never overdue (its date is assumed).`],
       [`Due next ${CY.next} days`, `planned in the selected Delivery Cycles, not Done, from the as-of date up to ${CY.next} days later. An epic with no planned date is never counted here (its date is assumed).`],
