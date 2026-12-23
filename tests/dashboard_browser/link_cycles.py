@@ -205,7 +205,7 @@ def page(kind: str = "stock") -> tuple[dict, str]:
 def views(full: bool, data: dict, name: str = "stock") -> list[str]:
     rels = data["releases"] if full else (["26.4", "27.1"] if name == "stock" else ["27.1", "27.2"])
     # the section has no cycle control of its own: it follows the Delivery Cycle filter. "" = both cycles ticked (the section shows both combined), dc=1 / dc=2 = one cycle ticked
-    psets = ["", "p=PMN", "p=PMN|CXCO", "p=INT", "t=Team%20Alpha", "dc=1", "dc=2", "p=PMN&dc=2"] + (["p=CXWFM|WFM|CXINT|INT"] if full else [])
+    psets = ["", "p=PMN", "p=PMN|CXCO", "p=INT", "t=Team%20Alpha", "dc=1", "dc=2", "p=PMN&dc=2", "cm=stretch|notset", "p=PMN&dc=2&st=In%20Progress|Validation"] + (["p=CXWFM|WFM|CXINT|INT"] if full else [])
     return [f"r={r}&{p}".rstrip("&") for r in rels for p in psets]
 
 
@@ -608,7 +608,7 @@ def _(t: T):
       return {kids: [...s.children].map(e => e.id || e.className), label: tx(s.querySelector('.seclabel')), h2: tx(s.querySelector('h2')), podsKids: [...document.getElementById('cy-pods').children].map(e => e.id || e.tagName),
         podsH: tx(document.getElementById('cy-pods-h')), bodyKids: [...document.getElementById('cy-body').children].map(e => e.id || e.className), heads: [...document.querySelectorAll('#cy-body h3')].map(tx),
         btns: [...document.querySelectorAll('#cy-body .cytogglebar button')].map(tx), cap: tx(document.querySelector('#cy-cap summary')), caption: tx(document.querySelector('#cy-planned-cap, #cy-kpis1 [data-kpi="planned"] .s'))}; })()""")
-    t.check(info["kids"] == ["seclabel", "h-cycles", "cy-banner", "g-cypod", "cy-kpis1", "cy-pods", "cy-body", "cy-cap"], f"the blocks of the section: {info['kids']}")
+    t.check(info["kids"] == ["seclabel", "h-cycles", "cy-banner", "g-cyflt", "g-cypod", "cy-kpis1", "cy-pods", "cy-body", "cy-cap"], f"the blocks of the section: {info['kids']}")
     t.check(info["label"] == "Cycles" and info["h2"] == "Delivery Cycle Governance", f"label and heading: {info['label']!r}, {info['h2']!r}")
     t.check(info["podsKids"] == ["cy-pods-h", "cy-kpis2", "cy-podlist"], f"the Pods block holds {info['podsKids']} (no notes)")
     t.check(info["podsH"] == "Pods in Delivery Cycles 1 and 2", f"the Pods heading is {info['podsH']!r}")

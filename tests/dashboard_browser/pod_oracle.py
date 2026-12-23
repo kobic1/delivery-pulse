@@ -43,7 +43,7 @@ POD_JS = r"""(() => {
   const tile = (box, id) => { const t = document.querySelector(box + ' [data-kpi="' + id + '"]'); return t ? {v: t.querySelector('.v').textContent.trim(), s: t.querySelector('.s').textContent.trim(), btn: !!t.querySelector('.v button')} : null; };
   const ids = box => [...document.querySelectorAll(box + ' [data-kpi]')].map(t => t.dataset.kpi);
   return {release: state.release, projects: [...state.projects], teams: [...state.teams], dc: [...state.dc], cycleName: M.c.name, banner: (document.getElementById('cy-showing') || {}).textContent, bannerCycles: (document.getElementById('cy-banner') || {dataset: {}}).dataset.cycles,
-    point: (document.getElementById('cy-point') || {}).textContent, pods: [...state.pods],
+    point: (document.getElementById('cy-point') || {}).textContent, pods: [...state.pods], cyCm: [...state.cyCm], cySt: [...state.cySt],
     long: (() => { const t = document.querySelector('#cy-kpis1 [data-kpi="long"]'); if (!t) return null; const a = t.querySelector('.v a');
       return {v: t.querySelector('.v').textContent.trim(), s: t.querySelector('.s').textContent.trim(), l: t.querySelector('.l').textContent.trim(), href: a ? a.getAttribute('href') : null, tip: a ? a.getAttribute('data-tip') : null}; })(),
     tiles1: Object.fromEntries([...document.querySelectorAll('#cy-kpis1 [data-kpi]')].map(t => [t.dataset.kpi, t.querySelector('.v').textContent.trim()])), due: Object.fromEntries(M.epics.map(e => [e.k, e.due])), ids1: ids('#cy-kpis1'), ids2: ids('#cy-kpis2'), asof: CY.asOf, grid: document.getElementById('cy-kpis2').className, tiles: Object.fromEntries(ids('#cy-kpis2').map(id => [id, tile('#cy-kpis2', id)])),
@@ -71,11 +71,11 @@ PAGE_JS = r"""(() => {
   const ov = document.getElementById('cy-ovtable'), ovBlock = ov && ov.closest('.cyblock');
   const hidden0 = ov ? [...ov.querySelectorAll('#cy-ovbody tr[data-id]')].map(r => ({id: r.dataset.id, lvl: r.dataset.lvl, hidden: r.hidden})) : [];
   const out = {
-    release: state.release, projects: [...state.projects], teams: [...state.teams], dc: [...state.dc], pods: [...state.pods], asof: CY.asOf,
+    cyCm: [...state.cyCm], cySt: [...state.cySt], release: state.release, projects: [...state.projects], teams: [...state.teams], dc: [...state.dc], pods: [...state.pods], asof: CY.asOf,
     weekly: wk ? {hdr: [...wk.querySelectorAll('thead th')].map(txt), hdrCls: [...wk.querySelectorAll('thead th')].map(h => h.className), rows: [...wk.querySelectorAll('tbody tr')].map(r => ({pctCls: r.children[5].className, pctLinks: r.children[5].querySelectorAll('a').length, cells: [...r.children].map((c, i) => i === 0 ? txt(c).replace(/^\u25cf\s*/, '') : i === 1 ? c.firstChild.textContent.trim() : txt(c)), und: (u => u ? +u.textContent.replace(/,/g, '') : 0)(r.children[1].querySelector('.cysub a')), undTxt: txt(r.children[1].querySelector('.cysub') || document.createElement('i')), cur: r.getAttribute('aria-current'), dot: !!r.querySelector('th .cydot'), weight: +getComputedStyle(r.children[0]).fontWeight, tint: getComputedStyle(r.children[1]).backgroundColor, cls: r.className, links: [...r.querySelectorAll('a[href]')].map(a => ({href: a.getAttribute('href'), text: txt(a)}))})), caption: txt(wk.querySelector('caption')), note: txt(document.querySelector('#cy-weekly > .cymeta'))} : null,
     order: ['cy-banner', 'cy-kpis1', 'cy-pods', 'cy-weekly', 'cy-ovtable', 'cy-cap'].map(id => { const e = document.getElementById(id); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; }),
-    heads, firstHeadings: [...document.querySelectorAll('#cy-sec > *')].map(e => e.id || e.className || e.tagName).slice(0, 8),
-    gone: {find: !!document.getElementById('cy-find') || !!document.getElementById('cy-findstat'), chips: document.querySelectorAll('#cy-sec .pill, #cy-sec .chips:not(#f-cypod)').length, after: !!document.getElementById('cy-after'), sub: !!document.getElementById('cy-sub'),
+    heads, firstHeadings: [...document.querySelectorAll('#cy-sec > *')].map(e => e.id || e.className || e.tagName).slice(0, 9),
+    gone: {find: !!document.getElementById('cy-find') || !!document.getElementById('cy-findstat'), chips: document.querySelectorAll('#cy-sec .pill, #cy-sec .chips:not(#f-cypod):not(#f-cycm):not(#f-cyst)').length, after: !!document.getElementById('cy-after'), sub: !!document.getElementById('cy-sub'),
       detail: !!document.querySelector('#cy-sec .cydetail, #cy-crumb, #cy-panel, #cy-gkpis, #cy-concerns, #cy-lists'), notes: !!document.getElementById('cy-notes'), nameButtons: document.querySelectorAll('#cy-sec .cyname button, #cy-sec button.cyname, #cy-sec [data-cyact="open"]').length,
       explainer: ovBlock ? [...ovBlock.children].some(c => c.classList.contains('cymeta')) : false, afterText: /After Release End/.test(document.getElementById('cy-sec').textContent)},
     ovBlock: ovBlock ? [...ovBlock.children].map(c => c.tagName + '.' + c.className) : null,
@@ -448,7 +448,7 @@ def check_page(res: dict, data: dict, st, exp_st, tag: str, ch) -> None:
     for k, v in g.items():
         if v:
             bad.append(f"{tag}: a removed feature is on the page ({k}: {v!r})")
-    if st["firstHeadings"][:8] != ["seclabel", "h-cycles", "cy-banner", "g-cypod", "cy-kpis1", "cy-pods", "cy-body", "cy-cap"]:
+    if st["firstHeadings"][:9] != ["seclabel", "h-cycles", "cy-banner", "g-cyflt", "g-cypod", "cy-kpis1", "cy-pods", "cy-body", "cy-cap"]:
         bad.append(f"{tag}: the top of the section is {st['firstHeadings']}")
     blk = [x for x in (st["ovBlock"] or []) if x != "DIV.scrollcue"]                                    # (the page adds the scroll cue itself)
     if st["ovBlock"] and blk != ["H3.", "DIV.cyfrow cytogglebar", "DIV.tablewrap freeze"]:      # the table sits in the frozen-header box
@@ -508,6 +508,12 @@ def check_page(res: dict, data: dict, st, exp_st, tag: str, ch) -> None:
     unf = [e for e in un if e["s"] in N_FLIGHT]
     und_txt = (f" · {len(un)} with no planned date, counted at the release end" + (f" ({len(unf)} in progress)" if unf else "")) if un else ""
     want_cap = f"epics planned in {win['name']}{und_txt}" + (after_txt if want["after"] else "")
+    cm_on, st_on = 0 < len(exp_st.get("cyCm") or []) < 3, bool(exp_st.get("cySt"))      # a filtered view says how many epics were planned before the choice (the same scope without it)
+    if cm_on or st_on:
+        whole = [e for e in pod_scope([e for e in data["epics"] if e["p"] in set(st["projects"]) and st["release"] in e["fv"]
+                                       and (not set(st["teams"]) or any(t in set(st["teams"]) for t in (e.get("tm") or ["(No Team)"])))], st)
+                 if (d := planned_date(e, cal)) and win["start"] <= d <= win["end"]]
+        want_cap += f" · filtered, of {len(whole)} before the choice"
     if cap["text"] != want_cap:
         bad.append(f"{tag}: the Planned caption is {cap['text']!r}, the recount says {want_cap!r}")
     seen["after>0" if want["after"] else "after==0"] += 1
@@ -626,10 +632,19 @@ def pod_scope(es: list, st: dict) -> list:
     return out
 
 
+def flt_scope(es: list, st: dict) -> list:
+    """The Commitment Type and Status filter of the section, spelled here from its definition: nothing chosen (or all three Commitment Types) keeps every epic; otherwise an epic stays when its Commitment Type
+    is one of the chosen ones (an epic with none is Not Set) AND its status is one of the chosen ones."""
+    cm, sts = set(st.get("cyCm") or []), set(st.get("cySt") or [])
+    if len(cm) >= 3:
+        cm = set()
+    return [e for e in es if (not cm or (e.get("c") or "Not Set") in cm) and (not sts or e["s"] in sts)]
+
+
 def _scope(data: dict, st: dict) -> list:
     teams, sel = set(st["teams"]), set(st["projects"])
-    return pod_scope([e for e in data["epics"] if e["p"] in sel and st["release"] in e["fv"]
-                      and (not teams or any(t in teams for t in (e.get("tm") or ["(No Team)"])))], st)
+    return flt_scope(pod_scope([e for e in data["epics"] if e["p"] in sel and st["release"] in e["fv"]
+                                and (not teams or any(t in teams for t in (e.get("tm") or ["(No Team)"])))], st), st)
 
 
 def long_tile(es: list, asof: str, win: dict, cal: dict) -> dict:

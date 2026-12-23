@@ -341,7 +341,7 @@ g.cl:focus-visible { outline:2px solid var(--blue-ink); outline-offset:1px; }
 .nfrtable tfoot th, .nfrtable tfoot td { background:var(--panel); font-weight:600; }
 /* Delivery Cycle Governance: neutral by design (no verdict colour), one blue accent for the coverage figures */
 .kpi.cy { --kc:var(--blue); } .kpi.cy2 { --kc:var(--ctl); }
-.kpis[hidden], .periodbar[hidden], .cybanner[hidden], #cy-cap[hidden], #cy-pods[hidden], #cy-podlist[hidden], #g-cypod[hidden], #cy-podsline[hidden] { display:none; }
+.kpis[hidden], .periodbar[hidden], .cybanner[hidden], #cy-cap[hidden], #cy-pods[hidden], #cy-podlist[hidden], #g-cypod[hidden], #g-cyflt[hidden], #cy-podsline[hidden] { display:none; }
 /* The 'representing' banner: which Delivery Cycles the section shows, and the heading of the six headline tiles right under it (the tiles do not repeat the cycle: a picture of the banner with its tiles says it once, and the Planned caption and the table captions name it where a number could be misread).
    It replaces the old selector; the Delivery Cycle filter in the filter bar is the only control. NiCE blue marks the selected state, the words carry it. */
 .cybanner { margin:12px 0 10px; padding:10px 14px 11px; background:var(--blue-tint); border-left:4px solid var(--blue-ink); border-radius:0 var(--radius-s) var(--radius-s) 0; }
@@ -355,6 +355,19 @@ g.cl:focus-visible { outline:2px solid var(--blue-ink); outline-offset:1px; }
 .cypodsline { margin-top:2px; font-size:var(--t-cap); color:var(--ink); } .cypodsline .linkbtn { color:var(--blue-ink); }
 #g-cypod { margin:0 0 10px; align-items:flex-start; } #g-cypod .chip .cnt { color:var(--muted); font-size:var(--t-cap); font-variant-numeric:tabular-nums; }
 #g-cypod .lbl { padding-top:8px; }
+/* Commitment Type and Status filter of the Cycles section: two rows of chips and one summary line; sticky inside the section from 900px up (a phone has no room to spare, so there it scrolls with the page). --cyfh (set by cyFltSize) is its height, so anchors and the table boxes of the section clear it. */
+#g-cyflt { margin:0 0 14px; padding:6px 0 6px; background:var(--bg); border-bottom:1px solid var(--line); flex-direction:column; align-items:stretch; gap:4px; }
+#g-cyflt .cyfg { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
+#g-cyflt .cyfg .lbl { flex:0 0 118px; }
+#g-cyflt .chip { min-height:26px; padding:2px 9px; font-size:var(--t-xs); } #g-cyflt .chip .cnt { color:var(--muted); font-size:var(--t-cap); font-variant-numeric:tabular-nums; }
+#g-cyflt .cyfsum { margin:0 0 0 auto; font-size:var(--t-cap); color:var(--muted); text-align:right; } #g-cyflt.on .cyfsum { color:var(--ink); } #g-cyflt .cyfsum .linkbtn { margin-left:6px; }
+#g-cyflt.on { border-left:3px solid var(--blue); padding-left:9px; }
+#g-cyflt .chip.preset { border-style:dashed; }
+#g-cyflt .cyfsum .fltl { font-weight:600; color:var(--ink); margin-right:6px; } #g-cyflt .cyfsum .fltl::before { content:"\25BC"; font-size:9px; margin-right:4px; }
+@media (min-width:900px) { #g-cyflt { position:sticky; top:calc(var(--stick, 0px) - 8px); z-index:18; } }      /* --stick holds an 8px gap under the section strip: the bar closes it, so nothing shows between the strip and the bar */
+@media (max-width:560px) { #g-cyflt .cyfg .lbl { flex:1 0 100%; } }
+#cy-sec .tablewrap.freeze { max-height:max(320px, calc(100vh - var(--stick, 0px) - var(--cyfh, 0px) - 24px)); }
+#cy-sec :where(a[href], button, input, select, textarea, [tabindex], .cl):not(#g-cyflt *) { scroll-margin-top:calc(var(--stick, 0px) + var(--cyfh, 0px)); }
 #cy-pods { margin:14px 0 8px; } #cy-pods .kpis { margin-bottom:6px; } #cy-podlist { margin-top:8px; }
 #cy-kpis2 > .kpi:first-child .v { font-size:var(--t-title); }
 .pill .cnt { color:var(--muted); font-size:var(--t-cap); font-variant-numeric:tabular-nums; }
@@ -983,6 +996,10 @@ footer.f b { color:var(--ink); }
       <p class="cypoint" id="cy-point"></p>
       <p class="cypodsline" id="cy-podsline" hidden></p>
     </div>
+    <div class="periodbar cyflt" id="g-cyflt" role="group" aria-label="Filter this section by Commitment Type and Status" hidden>
+      <div class="cyfg"><span class="lbl" id="lbl-cycm"></span><div class="chips" id="f-cycm"></div><p class="cyfsum" id="cy-fsum" role="status"></p></div>
+      <div class="cyfg"><span class="lbl" id="lbl-cyst"></span><div class="chips" id="f-cyst"></div></div>
+    </div>
     <div class="periodbar" id="g-cypod" role="group" aria-labelledby="lbl-cypod" hidden><span class="lbl" id="lbl-cypod"></span><div class="chips" id="f-cypod"></div></div>
     <div class="kpis cyhl" id="cy-kpis1"></div>
     <div class="cyblock" id="cy-pods"><h3 id="cy-pods-h">Pods</h3><div class="kpis three" id="cy-kpis2"></div><div id="cy-podlist" hidden></div></div>
@@ -1228,7 +1245,7 @@ function applyArea(name) {                                                     /
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
 const DC_OPTS = [["both", "Both cycles"], ["1", "Cycle 1"], ["2", "Cycle 2"]];      // the control is a choice of ONE of these (a radio group): "both" is state.dc = {1, 2}, "1" or "2" is that cycle alone
 const DEP_REL = ["all", "epics", "external", "blocking", "cx"], DEP_ATT = ["overdue", "unplanned", "gap"];      // the Dependencies quick filter: one relationship (radio) and any number of attention flags (checkboxes; a pair passes when it has any of them)
-const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}, secSev: new Set(["c", "h"]), secCount: "g", secPt: null, secPtAll: false});
+const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), cyCm: new Set(), cySt: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}, secSev: new Set(["c", "h"]), secCount: "g", secPt: null, secPtAll: false});
 const state = {...defaults()};
 let projMulti = false;                                         // the Multi-Select toggle; the mode is derived: 2 to 5 projects are always in multi-select mode, nothing is stored
 const resetFilters = () => { projMulti = false; ocfbOpen.clear(); CY_OPEN = null; CY_PODLIST = null; return Object.assign(state, defaults()); };
@@ -1242,6 +1259,8 @@ function readParams(h) {
   { const d = (list("dc") || []).filter(x => DC_IDS.includes(x)); if (d.length) state.dc = new Set(d); }      // dc=1 or dc=2; an empty or unknown value reads as both (a link of the older two-checkbox control reads the same way). An older link with c=... (a removed filter) is not read
   { const pd = state.projects.size === 1 ? (list("pd") || []) : [];      // pd=<pod>|<pod>|~none: the Cycles pod filter, read only with exactly one project selected; a pod the project does not have is not accepted
     if (pd.length) { const known = new Set([...(podRegistry().per[[...state.projects][0]] || [])].map(l => l.toLowerCase())); const ok = pd.map(x => x.toLowerCase()).filter(x => x === CY_NOPOD || known.has(x)); if (ok.length) state.pods = new Set(ok); } }
+  { const cm = (list("cm") || []).map(x => Object.keys(CY_CM_TOK).find(k => CY_CM_TOK[k] === x.toLowerCase())).filter(Boolean); if (cm.length && cm.length < COMMIT.length) state.cyCm = new Set(cm); }      // cm=committed|notset|stretch: the Cycles Commitment Type filter (all three chosen is no filter)
+  { const known = new Set(DATA.epics.map(e => e.s)), st = (list("st") || []).filter(x => known.has(x)); if (st.length) state.cySt = new Set(st); }      // st=<status>|<status>: the Cycles Status filter; a status no epic has is not accepted
   if (["all", "yes"].includes(h.get("ax"))) state.ax = h.get("ax"); else if (h.get("ax") === "1") state.ax = "all";      // ax=1 is an older link: it opened with accessibility bugs included
   if (h.get("bp") === "none") state.bugPri = new Set(); else { const bp = (list("bp") || []).filter(x => PRI_ALL.includes(x)); if (bp.length) state.bugPri = new Set(bp); }
   if (["yes", "no"].includes(h.get("cfb"))) state.cfb = h.get("cfb");
@@ -1267,6 +1286,8 @@ function serialize() {
   { const ar = hasAreas() && PRODUCT === "cxone" ? areaNow() : null; if (ar) h.set("a", ar.name); }      // the area chosen (its teams are in t= too)
   if (state.dc.size !== DC_IDS.length) h.set("dc", DC_IDS.filter(x => state.dc.has(x)).join("|"));      // omitted when both cycles are shown
   if (state.pods.size && state.projects.size === 1) h.set("pd", [...state.pods].sort().join("|"));      // the Cycles pod filter: only with one project selected
+  if (cyCmOn()) h.set("cm", COMMIT.filter(c => state.cyCm.has(c)).map(c => CY_CM_TOK[c]).join("|"));      // the Cycles Commitment Type filter: omitted when none or all three are chosen
+  if (state.cySt.size) h.set("st", [...state.cySt].sort((a, b) => cyStOrder(a) - cyStOrder(b) || a.localeCompare(b)).join("|"));      // the Cycles Status filter, in workflow order
   if (state.ax !== "no") h.set("ax", state.ax);
   if (state.bugPri.size !== PRI_ALL.length) h.set("bp", state.bugPri.size ? [...state.bugPri].join("|") : "none");
   if (state.cfb !== "all") h.set("cfb", state.cfb);
@@ -4485,7 +4506,7 @@ function cyQ(kind, g, c, arg) {
     default: w = null;
   }
   if (w == null) return null;
-  const u = jira({extra: [cyNodeClause(g), cyPodFilterQ(), w].filter(Boolean).join(" AND ") || undefined});
+  const u = jira({extra: [cyNodeClause(g), cyPodFilterQ(), cyFltQ(), w].filter(Boolean).join(" AND ") || undefined});
   if (u && u.length > CY_URL_MAX) { try { console.warn(`Delivery Pulse: link dropped, the URL is ${u.length} characters (the limit is ${CY_URL_MAX}):`, kind); } catch (e) { /* no console */ } return null; }
   return u;
 }
@@ -4497,8 +4518,9 @@ function cyBuild() {
   const dcs = dcState(), shown = cycles.filter(x => dcs.shown.includes(x.id.slice(2)));      // the cycles the Delivery Cycle filter leaves in: the section shows all of them together
   const c = cySpan(shown);
   const relEnd = cycles[cycles.length - 1].end;                 // an epic with no planned date is planned at the release end (the last day of W12): due is that date, und marks it
-  const every = scopeOf(state.release).map(e => ({k: e.k, t: e.t, s: e.s, p: e.p, pl: e.pl || [], due: plannedDue(e) || relEnd, und: !plannedDue(e), dd: e.dd || null, ts: e.ts || null, fl: !!e.fl, tm: teamsOf(e), ed: cycleOf(e), ex: cycleExcluded(e)}));      // ed: the cycle time (EDCT) of the epic; ex: it is in an Issue Category the cycle time leaves out
-  let eps = every.filter(cyPodPass);                                // the pod filter, once: everything below counts these epics
+  const every = scopeOf(state.release).map(e => ({k: e.k, t: e.t, s: e.s, p: e.p, pl: e.pl || [], due: plannedDue(e) || relEnd, und: !plannedDue(e), dd: e.dd || null, ts: e.ts || null, fl: !!e.fl, tm: teamsOf(e), ed: cycleOf(e), ex: cycleExcluded(e), c: commitOf(e)}));      // ed: the cycle time (EDCT) of the epic; ex: it is in an Issue Category the cycle time leaves out
+  const pre = every.filter(cyPodPass);                              // the pod filter, once
+  let eps = pre.filter(cyFltPass);                                  // then the Commitment Type and Status filter, once: everything below counts these epics
   // The hierarchy: Project > Team (under its project) > Pod (under its team). Every node holds the DISTINCT epics it counts (an epic with two teams or several pods is under each, once per node).
   const nodes = [], byId = new Map(), used = new Set(), R = cyLabelOk() ? podRegistry() : null;
   const uid = (parent, name) => { const base = (parent ? parent + "." : "") + cySlug(name).slice(0, 28); let id = base, k = 2; while (used.has(id)) id = `${base}-${k++}`; used.add(id); return id; };
@@ -4522,7 +4544,7 @@ function cyBuild() {
   });
   nodes.forEach(n => n.epics.forEach(e => e.gs.push(n.id)));
   const last = cycles[cycles.length - 1];
-  const m = {cycles, shown, sel: shown, dcAll: dcs.all, c, epics: eps, every, groups: nodes, byId, noDue: [],      // no epic is undated any more: one with no planned date is planned at the release end (due), so it is in the cycle that holds it
+  const m = {cycles, shown, sel: shown, dcAll: dcs.all, c, epics: eps, every, pre, groups: nodes, byId, noDue: [],      // no epic is undated any more: one with no planned date is planned at the release end (due), so it is in the cycle that holds it
     after: dcs.all ? eps.filter(e => e.due && e.due > last.end) : []};      // planned after the release end: in no cycle, counted in the Planned tile's caption only when every cycle is shown
   m.planned = (cc = c) => eps.filter(e => e.due && e.due >= cc.start && e.due <= cc.end);
   m.carry = (cc = c) => CY.asOf >= cc.start ? eps.filter(e => !cyDone(e) && e.due && e.due < cc.start) : [];      // only once the cycle has started
@@ -4634,13 +4656,90 @@ function cyPodFilterQ() {
 }
 const cyPodNames = () => { const R = podRegistry(); return [...state.pods].sort().map(k => k === CY_NOPOD ? "No Pod Label" : (R.reg.get(k) || {name: k}).name); };
 
+// ---- the Commitment Type and Status filter of the section (state.cyCm, hash cm; state.cySt, hash st). Nothing chosen = every epic; one or several chosen = only those. Applied ONCE where the model is built (cyBuild), after the pod filter, so every tile,
+// table, list and Jira link of the section counts the same epics; cyFltQ spells the same choice again as a Jira clause for the links. The bar is sticky inside this section (wide windows), so it stays in view while the epic lists are read.
+const CY_CM_TOK = {"Committed": "committed", "Not Set": "notset", "Stretch": "stretch"};
+const CY_ST_ORDER = [...CLASS.notStarted, ...CLASS.flight, ...CLASS.done];                 // workflow order: Candidate, New, In Definition, Ready for Dev, In Progress, Validation, Done
+const cyStOrder = x => { const i = CY_ST_ORDER.indexOf(x); return i < 0 ? 99 : i; };
+const cyCmOn = () => state.cyCm.size > 0 && state.cyCm.size < COMMIT.length;
+const cyStOn = () => state.cySt.size > 0;
+const cyFltOn = () => cyCmOn() || cyStOn();
+const cyCmPass = e => !cyCmOn() || state.cyCm.has(e.c);
+const cyStPass = e => !cyStOn() || state.cySt.has(e.s);
+const cyFltPass = e => cyCmPass(e) && cyStPass(e);
+function cyFltQ() {
+  const parts = [];
+  if (cyCmOn()) parts.push(commitClause(state.cyCm).replace(/^ AND /, ""));
+  if (cyStOn()) parts.push(`status in (${[...state.cySt].sort((a, b) => cyStOrder(a) - cyStOrder(b) || a.localeCompare(b)).map(q).join(", ")})`);
+  return parts.join(" AND ");
+}
+const CY_FLT_HOVER = "Narrows every tile, table, list and Jira link here to the chosen Commitment Type and Status.\nChoose a chip again to remove it.";
+const CY_ST_GROUPS = [["Not Started", CLASS.notStarted, "Candidate, New, In Definition or Ready for Dev: the work has not started."], ["In Progress", ["In Progress"], "The work is under way."], ["Validation", ["Validation"], "Development is finished; test and sign-off are left."]];
+const cyOpenStatuses = () => [...new Set((CYM && CYM.pre ? CYM.pre : []).map(e => e.s))].filter(x => !CLASS.done.includes(x));
+const cySetEq = (a, b) => a.size === b.length && b.every(x => a.has(x));
+const cyGroupOn = mem => mem.length > 0 && mem.every(x => state.cySt.has(x));
+function cyFltDesc() {
+  const out = [];
+  if (cyCmOn()) out.push(`Commitment Type ${COMMIT.filter(c => state.cyCm.has(c)).join(", ")}`);
+  if (cyStOn()) { const o = cyOpenStatuses(); out.push(o.length && cySetEq(state.cySt, o) ? "Status Not Done" : `Status ${state.cySt.size > 3 ? `${state.cySt.size} statuses` : [...state.cySt].sort((a, b) => cyStOrder(a) - cyStOrder(b)).join(", ")}`); }
+  return out.join("; ");
+}
+function cyFltBar() {
+  const M = CYM, bar = document.getElementById("g-cyflt"), c = M.c;
+  bar.hidden = false;
+  const win = M.pre.filter(e => e.due && e.due >= c.start && e.due <= c.end);      // the epics planned in the cycles shown, under the page filters and the pods: what the chips count
+  const seen = new Set(M.pre.map(e => e.s)); state.cySt.forEach(x => seen.add(x));
+  const cmN = Object.fromEntries(COMMIT.map(t => [t, win.filter(e => e.c === t && cyStPass(e)).length]));
+  const stN = Object.fromEntries([...seen].map(t => [t, win.filter(e => e.s === t && cyCmPass(e)).length]));
+  const open = cyOpenStatuses(), openN = win.filter(e => !CLASS.done.includes(e.s) && cyCmPass(e)).length;
+  const chip = (tok, label, n, tip, on, cls = "") => `<button type="button" class="chip${cls}${on ? " on" : ""}" data-cyf="${esc(tok)}" aria-pressed="${on}" ${tipAttr(tip, "")}>${esc(label)} <span class="cnt">${n.toLocaleString("en-US")}</span></button>`;
+  const where = `planned in ${c.name}`;
+  const withSt = cyStOn() ? " and the chosen statuses" : "", withCm = cyCmOn() ? " and the chosen Commitment Types" : "";
+  document.getElementById("lbl-cycm").innerHTML = tipFocus("Commitment Type", CY_FLT_HOVER);
+  document.getElementById("lbl-cyst").innerHTML = tipFocus("Status", CY_FLT_HOVER);
+  document.getElementById("f-cycm").innerHTML = COMMIT.map(t => chip("cm:" + t, t, cmN[t], `${cyEp(cmN[t])} with Commitment Type ${t}, ${where}${withSt}.`, state.cyCm.has(t) && cyCmOn())).join("");
+  const grp = CY_ST_GROUPS.map(([name, mem, what]) => { const have = mem.filter(x => seen.has(x)), n = have.reduce((a, x) => a + (stN[x] || 0), 0);
+    const split = have.length > 1 ? "\n" + have.map(x => `${x} ${stN[x] || 0}`).join(", ") : "";
+    return chip("st:~" + name, name, n, `${cyEp(n)} ${name === "Not Started" ? "not started" : "in " + name}, ${where}${withCm}.${split}`, cyGroupOn(have)); }).join("");
+  const doneN = stN[CLASS.done[0]] || 0;
+  document.getElementById("f-cyst").innerHTML =
+    chip("st:~open", "Not Done", openN, `${cyEp(openN)} not Done, ${where}${withCm}.\nEvery status except Done.`, cyStOn() && cySetEq(state.cySt, open), " preset") + grp +
+    chip("st:" + CLASS.done[0], CLASS.done[0], doneN, `${cyEp(doneN)} Done, ${where}${withCm}.`, state.cySt.has(CLASS.done[0]));
+  const sum = document.getElementById("cy-fsum"), shown = M.planned().length, tot = win.length;
+  sum.innerHTML = cyFltOn() ? `<span class="fltl">Filtered</span> Showing <b>${shown.toLocaleString("en-US")} of ${tot.toLocaleString("en-US")}</b> epics planned in ${esc(c.name)} <button type="button" class="linkbtn" data-cyf="all">Clear Filters</button>` : `All ${tot.toLocaleString("en-US")} epics planned in ${esc(c.name)}`;
+  CY_WIN_ALL = tot;
+  bar.classList.toggle("on", cyFltOn());
+}
+let CY_WIN_ALL = 0;                                                 // the epics planned in the cycles shown before the Commitment Type and Status choice: the "of N" of a filtered view
+function cyFltPick(v) {
+  const i = v.indexOf(":"), kind = i < 0 ? v : v.slice(0, i), val = i < 0 ? "" : v.slice(i + 1);
+  if (kind === "all") { if (!cyFltOn()) return; state.cyCm = new Set(); state.cySt = new Set(); }
+  else if (kind === "cm") {
+    { const next = new Set(state.cyCm); next.has(val) ? next.delete(val) : next.add(val); state.cyCm = next.size >= COMMIT.length ? new Set() : next; }
+  } else if (kind === "st") {
+    if (val === "~open") { const o = cyOpenStatuses(); state.cySt = cySetEq(state.cySt, o) ? new Set() : new Set(o); }
+    else if (val.startsWith("~")) {
+      const g = CY_ST_GROUPS.find(x => "~" + x[0] === val); if (!g) return;
+      const seen = new Set((CYM && CYM.pre ? CYM.pre : []).map(e => e.s)), have = g[1].filter(x => seen.has(x) || state.cySt.has(x)), next = new Set(state.cySt);
+      const on = cyGroupOn(have); have.forEach(x => on ? next.delete(x) : next.add(x)); state.cySt = next;
+    } else { const next = new Set(state.cySt); next.has(val) ? next.delete(val) : next.add(val); state.cySt = next; }
+  } else return;
+  update({hold: "#g-cyflt"});
+  announce(cyFltOn() ? `Cycles filtered: ${cyFltDesc()}. Showing ${CYM && CYM.planned ? CYM.planned().length : 0} planned epics.` : "Cycles filter cleared. Showing all epics.");
+  const again = document.querySelector(`#g-cyflt [data-cyf="${CSS.escape(v)}"]`) || document.querySelector('#g-cyflt [data-cyf="cm:Committed"]'); if (again) again.focus({preventScroll: true});
+}
+function cyFltSize() {                                            // the height the sticky bar takes, so anchors and the table boxes of this section clear it
+  const sec = document.getElementById("cy-sec"), b = document.getElementById("g-cyflt");
+  const sticky = !!b && !b.hidden && getComputedStyle(b).position === "sticky";
+  sec.style.setProperty("--cyfh", sticky ? `${Math.ceil(b.getBoundingClientRect().height) + 10}px` : "0px");
+}
 // the epics with no planned date, counted at the release end: always said where they are counted (the Planned tile, the last week row), with a link, and how many of them are in progress (never Overdue, Stale or due soon: the date is assumed)
 const cyUndatedCaption = (s, c) => !s.un.length ? "" : ` · ${cyNum(s.un, `with no planned date, counted at the release end (${CYM.cycles[CYM.cycles.length - 1].end})`, "Assumed date, not a commitment. Never overdue.", "undated", null, c)} with no planned date, counted at the release end` +
   (s.unFlight.length ? ` (${cyNum(s.unFlight, "with no planned date, In Progress or Validation", "Counted at the release end.", "undatedFlight", null, c)} in progress)` : "");
 // ---- the tiles, by id: CY_KPI builds one tile from the stats (x.s), the cycle (x.c), the epics planned after the release end (x.after) and the pod figures (x.fig); CY_STRIP lists the tiles of each strip, in order. A tile carries data-kpi="<id>".
 const CY_KPI = {
   planned: ({s, c, after}) => ({c: "cy", v: cyNum(s.planned, `planned in ${c.name}`, `Planned date ${c.start} to ${c.end}.`, "planned", null, c), l: "Planned",
-    s: `epics planned in ${c.name}` + cyUndatedCaption(s, c) + (after.length ? ` · ${cyNum(after, `planned after the release end (${CYM.cycles[CYM.cycles.length - 1].end})`, "In no cycle.", "after", null, CYM.cycles[CYM.cycles.length - 1])} after release end` : "")}),
+    s: `epics planned in ${c.name}` + cyUndatedCaption(s, c) + (after.length ? ` · ${cyNum(after, `planned after the release end (${CYM.cycles[CYM.cycles.length - 1].end})`, "In no cycle.", "after", null, CYM.cycles[CYM.cycles.length - 1])} after release end` : "") + (cyFltOn() && CY_WIN_ALL ? ` · filtered, of ${CY_WIN_ALL.toLocaleString("en-US")} before the choice` : "")}),
   done: ({s, c}) => ({c: "cy", v: cyNumT(s.done, `${s.done.length.toLocaleString("en-US")} of ${nn(s.planned.length, "planned epic is", "planned epics are")} Done in ${c.name}`, "done", null, c), l: "Done",
     s: `of ${cyNum(s.planned, `planned in ${c.name}`, `Planned date ${c.start} to ${c.end}.`, "planned", null, c)} planned ${epicWord(s.planned.length)}${cyShare(s.done.length, s.planned.length)}`}),
   long: ({s, c}) => { const n = s.long.length, m = s.ctPop.length;       // cycle time is not a Jira field, so the number opens the exact keys
@@ -4680,7 +4779,7 @@ const CY_STRIP = {headline: ["planned", "done", "long", "overdue", "next", "flag
 const cyTiles = (view, x) => CY_STRIP[view].map(id => ({...CY_KPI[id](x), id}));
 
 const cyCtx = n => n.level === "project" ? n.name : n.level === "team" ? `${n.name} in ${n.project}` : `${n.name} in ${n.team}, ${n.project}`;
-const cyEmpty = c => cyPodsOn() ? `No epics planned in ${esc(c.name)} (${c.start} to ${c.end}) for the chosen pods. Choose other pods or <button type="button" class="linkbtn" data-cypod="all">Show All Pods</button>.` : `No epics are planned in ${esc(c.name)} (${c.start} to ${c.end}) for the current filters.`;
+const cyEmpty = c => cyFltOn() ? `No epics planned in ${esc(c.name)} (${c.start} to ${c.end}) match the Commitment Type and Status choice${cyPodsOn() ? " and the chosen pods" : ""}. Change the choice or <button type="button" class="linkbtn" data-cyf="all">Clear Filters</button>.` : cyPodsOn() ? `No epics planned in ${esc(c.name)} (${c.start} to ${c.end}) for the chosen pods. Choose other pods or <button type="button" class="linkbtn" data-cypod="all">Show All Pods</button>.` : `No epics are planned in ${esc(c.name)} (${c.start} to ${c.end}) for the current filters.`;
 
 // ---- the weeks, numbered like the burnup: W1 starts 7 days after the release start, the end of W6 is the start + 48 days (the end of Delivery Cycle 1), the end of the last week (W12 in a standard release) is the release end.
 // The first seven days of the release belong to Delivery Cycle 1 but are not a numbered week: "Before W1".
@@ -4764,7 +4863,7 @@ function cyOverview(c, planned) {
       `<td class="n">${esc(count)}</td><td class="n">${n.epics.length ? tlink(n.epics.length, href, tip) : "0"}</td>${cyStatCells(s, c, n)}</tr>` +
       (cyListsEpics(n) ? `<tr class="cyepicrow" id="cye-${esc(n.id)}" data-id="${esc(n.id)}:epics" data-par="${esc(n.id)}" data-lvl="epics" hidden><td colspan="8">${cyEpicList(n)}</td></tr>` : "");
   };
-  const tot = `<tr class="tot"><th scope="row">All Epics (Each Epic Once)</th><td></td><td class="n">${tlink(M.epics.length, jira({extra: cyPodFilterQ() || undefined}), `${cyEp(M.epics.length)} in ${state.release}\nUnder the page filters${cyPodsOn() ? " and the chosen pods" : ""}.`)}</td>${cyStatCells(cyStats(planned, []), c, null)}</tr>`;
+  const tot = `<tr class="tot"><th scope="row">All Epics (Each Epic Once)</th><td></td><td class="n">${tlink(M.epics.length, jira({extra: [cyPodFilterQ(), cyFltQ()].filter(Boolean).join(" AND ") || undefined}), `${cyEp(M.epics.length)} in ${state.release}\nUnder the page filters${cyPodsOn() ? " and the chosen pods" : ""}${cyFltOn() ? " and the Commitment Type and Status choice" : ""}.`)}</td>${cyStatCells(cyStats(planned, []), c, null)}</tr>`;
   return `<div class="cyblock"><h3>Projects, Teams and Pods</h3>` +
     `<div class="cyfrow cytogglebar"><button type="button" class="btn link" data-cyact="expall">Expand All</button><button type="button" class="btn link" data-cyact="colall">Collapse All</button></div>` +
     `<div class="tablewrap freeze" tabindex="0" role="region" aria-label="Projects, teams and pods for ${esc(c.name)}, scrolls sideways when it does not fit"><table class="cytable cypods" id="cy-ovtable"><caption class="sr">Projects with their teams and pods for ${esc(c.name)}: epics, planned, done, not done, overdue and planned in the next ${CY.next} days. Each project, team and pod row can be expanded or collapsed; a pod lists its epics.</caption>` +
@@ -4824,6 +4923,7 @@ function cyDefs() {
     this: ["This release", `${esc(state.release)}: ${esc(win[0].name)} ${win[0].start} to ${win[0].end}${win[1] ? `; ${esc(win[1].name)} ${win[1].start} to ${win[1].end}` : ""}. Shown now: ${esc(c.name)}, ${c.start} to ${c.end}. As-of date ${esc(CY.asOf)}.`],
     more: [
       [`Overdue more than ${CY.stale} days`, `more than ${CY.stale} days overdue, counted over planned and carry-over epics together. The figure under Overdue counts planned epics only.`],
+      ["Filter by Commitment Type and Status", `two rows of choices at the top of this section (the bar stays in view while you scroll the section on a wide window). Nothing chosen counts every epic. Commitment Type: Committed, Not Set (no Commitment Type) and Stretch. Status: Not Done (every status except Done), or the groups Not Started (Candidate, New, In Definition, Ready for Dev), In Progress and Validation, or Done. Choose several to combine them: an epic stays when it has any chosen Commitment Type and any chosen status. Every tile, table, list and Jira link of this section counts only those epics, so Planned is still Done plus Not Done inside the choice, and the Planned caption says how many there were before the choice. The number on a chip is the epics planned in the selected cycles under the page filters and the other row. The epic lists show each epic's exact status. Clear Filters and Reset Filters clear the choice.`],
       ["Filter by Pod", `shown only when exactly one project is selected. Choose one or several pods (or No Pod Label): an epic stays when it carries any chosen pod. Every tile, list, table and Jira link of this section counts only those epics; Idle Pods lists only the chosen pods. Pods are matched without regard to case. Changing the project clears the choice. All Pods, Show All Pods and Reset Filters clear it.`],
       ["Carry-over", `not Done, with a planned date before the first selected cycle starts (with both selected, before the release start). Shown only once that cycle has started.`],
       ["Planned and Done by Week", `one table for the epics planned in the selected Delivery Cycles, under the Release, Projects and Teams filters. Weeks are numbered as in the burnup: W1 starts 7 days after the release start, the end of W6 is 48 days after it, and the end of W12 is the release end. Cycle 1 shows W1 to W6, Cycle 2 shows W7 to W12, both cycles show W1 to W12. The first seven days of the release belong to Cycle 1 but are not a numbered week: a Before W1 row appears only when epics are planned in them, so the rows add up to the Planned tile. Epics planned after the release end are in the Planned caption, not in a row. % Done: Done over Planned, shown from ${MIN_N} planned epics, a dash under that. Result: All Done or a count Not Done for a week that has ended, Current Week, Upcoming, or a dash for a week with no planned epic. It states what the dates show; it is not a rating.`],
@@ -4945,18 +5045,19 @@ function cyToFilter() {                                          // the pointer 
 }
 function renderCycles() {
   const M = cyBuild(), host = document.getElementById("cy-body");
-  const hide = on => ["cy-banner", "cy-kpis1", "cy-pods", "cy-cap"].concat(on ? ["g-cypod"] : []).forEach(id => { const e = document.getElementById(id); if (e) e.hidden = on; });
+  const hide = on => ["cy-banner", "cy-kpis1", "cy-pods", "cy-cap"].concat(on ? ["g-cypod", "g-cyflt"] : []).forEach(id => { const e = document.getElementById(id); if (e) e.hidden = on; });
   if (!state.projects.size) { hide(true); host.innerHTML = `<div class="empty">${whyEmpty("epics")}</div>`; return; }
   if (M.none) { hide(true); host.innerHTML = `<div class="empty">Jira has no dated version for ${esc(state.release)}, so Delivery Cycle 1 and 2 cannot be derived.</div>`; return; }
   hide(false);
-  cyDefs(); cyBanner(); cyPodBar();
+  cyDefs(); cyBanner(); cyPodBar(); cyFltBar();
   const planned = M.planned(), x = {s: cyStats(planned, M.carry()), c: M.c, after: M.after, fig: (CY_PODFIG = cyPodFig(M.epics, planned)), act: (CY_ACT = cyActFig(M))};
   document.getElementById("cy-pods-h").textContent = `Pods in ${M.c.name}`;
   kpiCards(document.getElementById("cy-kpis1"), cyTiles("headline", x)); kpiCards(document.getElementById("cy-kpis2"), cyTiles("pods", x)); cyPodList();
-  cyRenderBody();
+  cyRenderBody(); cyFltSize();
 }
 function cyInit() {
-  document.getElementById("cy-sec").addEventListener("click", ev => { const b = ev.target.closest("[data-cypod]"); if (!b) return; ev.preventDefault(); cyPodPick(b.dataset.cypod); });      // the pod chips, Show All Pods in the banner line and in the empty state
+  document.getElementById("cy-sec").addEventListener("click", ev => { const f = ev.target.closest("[data-cyf]"); if (f) { ev.preventDefault(); cyFltPick(f.dataset.cyf); return; } const b = ev.target.closest("[data-cypod]"); if (!b) return; ev.preventDefault(); cyPodPick(b.dataset.cypod); });
+  window.addEventListener("resize", () => { if (CYM && !document.getElementById("g-cyflt").hidden) cyFltSize(); });      // the pod chips, Show All Pods in the banner line and in the empty state
   document.getElementById("cy-point").addEventListener("click", ev => { if (ev.target.closest("#cy-tofilter")) cyToFilter(); });
   document.getElementById("cy-pods").addEventListener("click", ev => {
     const b = ev.target.closest('[data-cyact="pods"]'); if (!b) return;
@@ -5199,12 +5300,12 @@ function syncProductUi() {
 }
 function filterChanges() {
   const same = (a, b) => a.size === b.length && b.every(x => a.has(x));
-  return {release: state.release !== DATA.current, projects: !same(state.projects, projectsAll), teams: state.teams.size > 0, dc: !dcState().all, pods: state.pods.size > 0 && state.projects.size === 1,
+  return {release: state.release !== DATA.current, projects: !same(state.projects, projectsAll), teams: state.teams.size > 0, dc: !dcState().all, pods: state.pods.size > 0 && state.projects.size === 1, cyflt: cyFltOn(),
     bugpri: state.bugPri.size !== PRI_ALL.length, cfb: state.cfb !== "all", caplevel: capLevelChanged(), ax: state.ax !== "no", period: state.gran !== "month", cfbgrp: state.cfbGroup !== "version", depfilter: state.depRel !== "all" || state.depAtt.size > 0, nfrtab: state.nfrTab !== "project", cx: state.cx !== "all", cap: state.cap.by !== "quarter" || state.cap.measure !== "sp"};
 }
 function syncControls() {
   const ch = filterChanges(), nCh = Object.values(ch).filter(Boolean).length;
-  [["g-release", ch.release], ["g-projects", ch.projects], ["teamsel", ch.teams], ["g-dc", ch.dc], ["g-cypod", ch.pods], ["g-bpri", ch.bugpri], ["g-cfb", ch.cfb], ["g-cl", ch.caplevel], ["g-ax", ch.ax], ["g-gran", ch.period], ["g-cfbgrp", ch.cfbgrp], ["g-dep", ch.depfilter], ["g-cx", ch.cx]].forEach(([id, on]) => document.getElementById(id).classList.toggle("changed", on));
+  [["g-release", ch.release], ["g-projects", ch.projects], ["teamsel", ch.teams], ["g-dc", ch.dc], ["g-cypod", ch.pods], ["g-cyflt", ch.cyflt], ["g-bpri", ch.bugpri], ["g-cfb", ch.cfb], ["g-cl", ch.caplevel], ["g-ax", ch.ax], ["g-gran", ch.period], ["g-cfbgrp", ch.cfbgrp], ["g-dep", ch.depfilter], ["g-cx", ch.cx]].forEach(([id, on]) => document.getElementById(id).classList.toggle("changed", on));
   const rb = document.getElementById("f-reset"); rb.disabled = !nCh; rb.hidden = !nCh; rb.textContent = nCh ? `Reset Filters (${nCh})` : "Reset Filters";
   document.getElementById("f-toggle").textContent = nCh ? `Filters (${nCh} Applied)` : "Filters";
   document.getElementById("f-release").value = state.release;
