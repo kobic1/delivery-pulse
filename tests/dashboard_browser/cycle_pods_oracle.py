@@ -44,7 +44,7 @@ STATE_JS = r"""(() => {
     on: c.getAttribute('aria-pressed') === 'true', tip: c.getAttribute('data-tip'), cls: c.className, tag: c.tagName}));
   const note = document.getElementById('cy-podsline'), banner = document.getElementById('cy-banner');
   return {hidden: bar.hidden, shown: bar.getBoundingClientRect().height > 0, chips, label: txt(lbl), labelTip: (lbl.querySelector('.tt') || {getAttribute: () => null}).getAttribute('data-tip'), changed: bar.classList.contains('changed'),
-    dot: getComputedStyle(lbl, '::before').content, note: note.hidden ? null : txt(note), noteBtn: !note.hidden && !!note.querySelector('button[data-cypod="all"]'), inBanner: banner.contains(note), barAfterBanner: banner.nextElementSibling === bar,
+    dot: getComputedStyle(lbl, '::before').content, note: note.hidden ? null : txt(note), noteBtn: !note.hidden && !!note.querySelector('button[data-cypod="all"]'), inBanner: banner.contains(note), barAfterBanner: banner.nextElementSibling === document.getElementById('g-cyflt') && document.getElementById('g-cyflt').nextElementSibling === bar,
     barBeforeTiles: bar.nextElementSibling === document.getElementById('cy-kpis1'), hash: location.hash, pods: [...state.pods], projects: [...state.projects], release: state.release,
     reset: txt(document.getElementById('f-reset')), resetOff: document.getElementById('f-reset').disabled, heading: txt(document.getElementById('cy-pods-h')),
     headline: [...document.querySelectorAll('#cy-kpis1 .kpi')].map(k => k.dataset.kpi), labels1: [...document.querySelectorAll('#cy-kpis1 .kpi .l')].map(txt), labels2: [...document.querySelectorAll('#cy-kpis2 .kpi .l')].map(txt),
@@ -455,9 +455,9 @@ POD_MUTANTS = [
     ("the weekly table ignores the pod filter", "const c = M.c, planned = M.planned(), W = dcWeeks(state.release)", "const c = M.c, planned = M.every.filter(e => e.due && e.due >= M.c.start && e.due <= M.c.end), W = dcWeeks(state.release)"),
     ("Idle Pods lists the pods of an epic that were not chosen", "const pods = cyPodsOf(epics).filter(p => !cyPodsOn() || state.pods.has(p.key)), ps = new Set(planned);", "const pods = cyPodsOf(epics), ps = new Set(planned);"),
     ("the pod rows of the table hold the pods of an epic that were not chosen", " || (cyPodsOn() && !state.pods.has(k))) return; seen.add(k);", ") return; seen.add(k);"),
-    ("the Jira links ignore the chosen pods", "[cyNodeClause(g), cyPodFilterQ(), w].filter(Boolean)", "[cyNodeClause(g), w].filter(Boolean)"),
-    ("the row links ignore the chosen pods", "jira({extra: [cyNodeClause(g), cyPodFilterQ(), w].filter(Boolean).join(\" AND \") || undefined})", "jira({extra: [cyNodeClause(g), w].filter(Boolean).join(\" AND \") || undefined})"),
-    ("the total row link ignores the chosen pods", "tlink(M.epics.length, jira({extra: cyPodFilterQ() || undefined})", "tlink(M.epics.length, jira({})"),
+    ("the Jira links ignore the chosen pods", "[cyNodeClause(g), cyPodFilterQ(), cyFltQ(), w].filter(Boolean)", "[cyNodeClause(g), cyFltQ(), w].filter(Boolean)"),
+    ("the row links ignore the chosen pods", "jira({extra: [cyNodeClause(g), cyPodFilterQ(), cyFltQ(), w].filter(Boolean).join(\" AND \") || undefined})", "jira({extra: [cyNodeClause(g), cyFltQ(), w].filter(Boolean).join(\" AND \") || undefined})"),
+    ("the total row link ignores the chosen pods", "tlink(M.epics.length, jira({extra: [cyPodFilterQ(), cyFltQ()].filter(Boolean).join(\" AND \") || undefined})", "tlink(M.epics.length, jira({extra: cyFltQ() || undefined})"),
     ("the Jira clause of a chosen pod leaves out its other spellings", "state.pods.forEach(k => (R.psp.get(proj + \"\\n\" + k) || []).forEach(l => sp.add(l)));", "state.pods.forEach(k => (R.psp.get(proj + \"\\n\" + k) || []).forEach(l => sp.size || sp.add(l)));"),
 ]
 BEHAVIOUR_MUTANTS = [

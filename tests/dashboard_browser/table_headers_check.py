@@ -172,7 +172,8 @@ NESTED = """(async () => {
   if (!inner.length) return {found: true, nested: 0};
   box.style.maxHeight = '260px';                                  // the real table is long enough to scroll inside its box; the synthetic one needs a short box to do the same
   const r0 = box.getBoundingClientRect();
-  window.scrollTo(0, window.scrollY + r0.top - STICK);
+  const fh = parseFloat(document.getElementById('cy-sec').style.getPropertyValue('--cyfh')) || 0;      // the sticky Commitment Type and Status bar sits under the section strip: the box is read below it
+  window.scrollTo(0, window.scrollY + r0.top - STICK - fh);
   box.scrollTop = 300;
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 80))));
   const outer = [...box.querySelectorAll('#cy-ovtable > thead th')].map(th => th.getBoundingClientRect());
