@@ -164,6 +164,34 @@ managerial_summary:
         - prod_bugs_sla_warning
         - prod_bugs_sla_breached
         - prod_bugs_no_progress
+    - recipient: ariel.smutko@nice.com
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
+    - recipient: chaitanya.shenolikar@nice.com
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
+    - recipient: dubi.lego@nice.com
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
+    - recipient: iram.lewinger@nice.com
+      projects: [CXREC]
+      rule_ids:
+        - cfb_regression_field_empty
+        - prod_bugs_sla_warning
+        - prod_bugs_sla_breached
+        - prod_bugs_no_progress
 
 logging:
   level: "INFO"
