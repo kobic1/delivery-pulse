@@ -1334,7 +1334,8 @@ def _(t: T):
         return ch.js("""({ls: localStorage.getItem('delivery-pulse-filters'), body: [...document.body.querySelectorAll('main, header')].map(e => e.innerText).join('\\n'), cur: (document.querySelector('#seclist a[aria-current]') || {}).textContent, errs: 0})""") | {"errors": errors(ch)}
     a, b = run(None), run({})
     t.check(a["ls"] == b["ls"] and "ax=yes" in (a["ls"] or "") and "bp=" in (a["ls"] or ""), f"the stored filters are identical: {a['ls']} / {b['ls']}")
-    t.check(a["body"] == b["body"], "every word of the page is identical")
+    diff = [(x, y) for x, y in zip(a["body"].split("\n"), b["body"].split("\n")) if x != y]
+    t.check(a["body"] == b["body"], f"every word of the page is identical: {diff[:3]}")
     t.check(a["cur"] == b["cur"] and not a["errors"] and not b["errors"], f"scroll position and console: {a['errors']} {b['errors']}")
 
 
