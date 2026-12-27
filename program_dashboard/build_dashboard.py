@@ -66,6 +66,10 @@ if SCOPE:
     PROJECTS, PRODUCTS = list(SCOPE_CFG["projects"]), list(SCOPE_CFG.get("products", []))
     if SCOPE_CFG.get("areas_project") and SCOPE_CFG["areas_project"] not in PROJECTS:
         raise SystemExit(f"scope {SCOPE}: areas_project {SCOPE_CFG['areas_project']!r} is not one of its projects")
+# The project whose selection shows the Area filter: a scope names it (areas_project); the Delivery Pulse takes it from DP_AREAS_PROJECT (with DP_AREAS_FILE, the private list of areas). Neither set: no Area filter.
+AREAS_PROJECT = (SCOPE_CFG.get("areas_project") or os.environ.get("DP_AREAS_PROJECT", "")).strip()
+if AREAS_PROJECT and AREAS_PROJECT not in PROJECTS:
+    raise SystemExit(f"the areas project {AREAS_PROJECT!r} is not one of the dashboard's projects")
 TITLE = SCOPE_CFG.get("title", "Delivery Pulse")                                  # the page title and heading
 BUILD_DIR = HERE / "build" / SCOPE if SCOPE else HERE / "build"                   # git-ignored, one folder per scope
 FIXES_LINK_PRODUCTS = ["WFM", "EEM", "ESP", "EMOB"]                                  # the products whose Fixes-linked bugs are customer-found; PMSTND (added 2026-11-12) keeps the standard rule
@@ -1428,8 +1432,8 @@ def load_areas() -> list:
     path = os.environ.get("DP_AREAS_FILE", "").strip()
     if not path:
         return []
-    if not SCOPE_CFG.get("areas_project"):
-        raise SystemExit("DP_AREAS_FILE is set but this scope has no `areas_project`: the Area filter belongs to a scope that names the project that shows it")
+    if not AREAS_PROJECT:
+        raise SystemExit("DP_AREAS_FILE is set but no project shows the Area filter: name it with `areas_project` in the scope, or DP_AREAS_PROJECT for the Delivery Pulse")
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -1481,7 +1485,7 @@ def render(data: dict) -> None:
     data.pop("areas", None); data.pop("areasProject", None)
     areas = load_areas()
     if areas:
-        data["areas"], data["areasProject"] = areas, SCOPE_CFG["areas_project"]
+        data["areas"], data["areasProject"] = areas, AREAS_PROJECT
     labels = {e.get("ts") for e in data["epics"]} | {x.get("ts") for x in (data.get("ext") or {}).values()}
     data["sprints"] = sprint_calendar(labels) or data.get("sprints", [])
     if not data.get("cloudId"):
