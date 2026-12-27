@@ -63,7 +63,7 @@ PROBE = r"""(async () => {
   const svg = document.querySelector('#burnup svg');
   const tiles = {}; document.querySelectorAll('#cy-kpis1 .kpi').forEach(k => { tiles[k.dataset.kpi] = t(k.querySelector('.v')); });
   return {asOf: iso(asOfDay()), release: state.release, projects: [...state.projects], teams: [...state.teams], dc: [...state.dc], hash: location.hash,
-    sub: t(document.getElementById('bu-sub')), plain: t(document.getElementById('bu-plain')), w6: t(document.getElementById('bu-w6')), w6Links: links(document.getElementById('bu-w6')), cap: t(cap), capLinks: links(cap),
+    sub: t(document.getElementById('bu-sub')), plain: t(document.getElementById('bu-plain')), w6: t(document.getElementById('bu-w6')), w6Links: links(document.getElementById('bu-w6')), cap: t(cap), capLinks: links(cap), capAll: t(document.getElementById('bu-cap')), capAllLinks: links(document.getElementById('bu-cap')),
     head: [...document.querySelectorAll('#bu-data thead th')].map(t), rows: [...document.querySelectorAll('#bu-data tbody tr')].map(r => [...r.children].map(t)),
     buLink: (document.getElementById('bu-link') || {getAttribute: () => null}).getAttribute('href'), svgText: svg ? t(svg) : null, svgAria: svg ? svg.getAttribute('aria-label') : null,
     empty: t(document.querySelector('#burnup .empty')),
@@ -369,8 +369,8 @@ def check_axis(p: list, R: Recount, B: dict, A: dict, universe: list, r: dict, t
         p.append(f"{tag} {len(snap_l)} snapshot markers, expected {1 if A['in_win'] else 0} (as-of day {A['raw']}, window {s}..{e})")
     elif snap_l and day_of and not near(day_of(snap_l[0]["x1"]), B["snap_d"]):
         p.append(f"{tag} the snapshot marker is at day {day_of(snap_l[0]['x1']):.2f}, expected {A['raw']}")
-    if any(t and t.startswith(("snapshot ", "refreshed ")) for t in texts) != A["in_win"]:
-        p.append(f"{tag} the snapshot label is {'missing' if A['in_win'] else 'drawn outside the window'}")
+    if any(t and t.startswith(("snapshot ", "refreshed ")) for t in texts):                 # the as-of day has no label (the dotted line is explained under "How this is calculated"): the plot starts one label row higher
+        p.append(f"{tag} the as-of label is drawn above the plot")
     # the dotted Delivery Cycle 1 marker: at day 41 inside the whole release, at the end of the window with Cycle 1 only (its end state), not in Cycle 2
     w6_l = [l for l in ax["lines"] if l["dash"] == "1 4"]
     want_w6 = kind != "c2" and D >= 41
@@ -542,12 +542,13 @@ def check_view(t_problems: list, data: dict, universe: list, h: str, r: dict, la
         want_today = {e["k"] for e in B["tgt"]}
         if not any(j for l, j in cap_jql):
             p.append(f"{tag} the burnup caption has no scope link")
-        und_links = [(l, j) for l, j in cap_jql if j and "duedate is EMPTY" in j]                      # the link of the epics with no planned date (not a scope link): it finds exactly those epics of the release under the page filters
+        cap_all = [(l, jql_of(l["href"])) for l in r["capAllLinks"]]                                    # the epics with no planned date are said under "How this is calculated" (inside the caption's details), not in the caption line
+        und_links = [(l, j) for l, j in cap_all if j and "duedate is EMPTY" in j]                      # the link of the epics with no planned date (not a scope link): it finds exactly those epics of the release under the page filters
         want_und = {e["k"] for e in R.sel if not R.raw_due(e)}
         for l, j in und_links:
             if keys_of(j, universe) != want_und:
                 p.append(f"{tag} the burnup caption link to the epics with no planned date does not find the {len(want_und)} recounted ones")
-        if bool(want_und) != bool(und_links) or (want_und and "with no planned date" not in (r.get("cap") or "")):
+        if bool(want_und) != bool(und_links) or (want_und and "with no planned date" not in (r.get("capAll") or "")):
             p.append(f"{tag} the burnup caption {'has no link to' if want_und else 'links'} the {len(want_und)} epics with no planned date")
         for i, (l, j) in enumerate(cap_jql):
             if j and "duedate is EMPTY" in j:

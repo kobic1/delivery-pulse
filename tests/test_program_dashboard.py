@@ -762,6 +762,20 @@ def test_an_areas_file_without_a_scope_that_names_its_project_stops_the_build(mo
         bd.load_areas()                                                                # the default page has no Area filter
 
 
+def test_the_delivery_pulse_takes_its_areas_project_from_the_environment(monkeypatch, restore_default_scope, tmp_path):
+    f = tmp_path / "areas.json"
+    f.write_text('[{"name": "Owner One", "teams": ["Alpha"]}]', encoding="utf-8")
+    monkeypatch.setenv("DP_AREAS_PROJECT", "CXWFM")
+    bd = _load_with_scope(monkeypatch, None)
+    assert bd.AREAS_PROJECT == "CXWFM"
+    monkeypatch.setenv("DP_AREAS_FILE", str(f))
+    assert bd.load_areas() == [{"name": "Owner One", "teams": ["Alpha"]}]               # the default page gets the Area filter once a project is named
+    monkeypatch.setenv("DP_AREAS_PROJECT", "NOPE")
+    with pytest.raises(SystemExit):
+        _load_with_scope(monkeypatch, None)                                              # a project that is not on the page stops the build
+    monkeypatch.delenv("DP_AREAS_PROJECT")
+
+
 def test_the_private_area_list_is_never_written_into_the_saved_payload(monkeypatch, restore_default_scope, tmp_path):
     """main() saves the payload again when the render learned the cloud id; the manager list render embedded for the page must not go with it."""
     bd = _load_with_scope(monkeypatch, "cxrec")

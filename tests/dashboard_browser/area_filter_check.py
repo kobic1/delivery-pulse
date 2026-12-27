@@ -118,6 +118,26 @@ def _(t: T):
     t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
 
 
+@SUITE.test("the_area_filter_keeps_the_filter_bar_on_one_row_with_reset_filters_on_the_label_line")
+def _(t: T):
+    data, project, want, _ = with_areas(MS.make(MS.il_today()))
+    ch = open_page(data, "area_row")
+    for w in (1440, 1280):                                                    # a narrower window wraps the bar, as it always has
+        ch.viewport(w, 900)
+        time.sleep(0.3)
+        click_project(ch, project)
+        ch.js("(() => { const s = document.getElementById('f-area'); s.selectedIndex = 1; s.dispatchEvent(new Event('change')); })()")      # an area chosen: Reset Filters is shown
+        time.sleep(0.4)
+        r = ch.js("""(() => { const vis = [...document.querySelectorAll('#filterbar > .fg')].filter(g => g.offsetParent), rs = document.getElementById('f-reset').getBoundingClientRect();
+          const tops = [...new Set(vis.map(g => Math.round(g.getBoundingClientRect().top)))], cls = [...vis.map(g => g.id)];
+          const clash = vis.filter(g => { const b = g.getBoundingClientRect(); return rs.left < b.right && b.left < rs.right && rs.top < b.bottom && b.top < rs.bottom; }).map(g => g.id);
+          return {tops, cls, clash, reset: !document.getElementById('f-reset').hidden}; })()""")
+        t.check("g-area" in r["cls"] and "g-dc" in r["cls"] and r["reset"], f"{w}px: the controls are {r['cls']}, Reset shown {r['reset']}")
+        t.check(len(r["tops"]) == 1, f"{w}px: the controls are on rows {r['tops']}")
+        t.check(not r["clash"], f"{w}px: Reset Filters overlaps {r['clash']}")
+    t.check(not ch.console_errors(), f"console error: {ch.console_errors()[:2]}")
+
+
 @SUITE.test("choosing_an_area_selects_its_teams_and_only_those_of_the_project")
 def _(t: T):
     data, project, want, other = with_areas(MS.make(MS.il_today()))
