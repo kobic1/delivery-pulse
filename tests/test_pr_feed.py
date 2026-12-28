@@ -102,3 +102,21 @@ def test_load_feed_needs_every_asked_key_in_the_feed(tmp_path, capsys):
     path.write_text(json.dumps(feed()))                                            # a feed that does not say which keys it holds is not trusted for a key set
     assert P.load_feed(str(path), NOW, ["CXREC"]) is None
     assert P.load_feed(str(path), NOW) is not None                                  # no keys asked: as before
+
+
+def test_a_stale_feed_is_used_only_when_the_build_raises_the_limit_and_the_data_carries_the_feeds_own_time(tmp_path, monkeypatch):
+    path = tmp_path / "f.json"
+    path.write_text(json.dumps(feed([row(1)], at="2026-12-19T09:30:00Z")))                      # about 3 days older than NOW
+    monkeypatch.delenv("PR_FEED_MAX_HOURS", raising=False)
+    assert P.load_feed(str(path), NOW) is None                                                  # the default: GitHub is read instead
+    monkeypatch.setenv("PR_FEED_MAX_HOURS", "banana")
+    assert P.load_feed(str(path), NOW) is None                                                  # an unreadable limit changes nothing
+    monkeypatch.setenv("PR_FEED_MAX_HOURS", "10")
+    assert P.load_feed(str(path), NOW) is None                                                  # a limit can only be raised, never lowered below the normal one
+    monkeypatch.setenv("PR_FEED_MAX_HOURS", "168")
+    fd = P.load_feed(str(path), NOW)
+    assert fd is not None
+    res = P.collect_from_feed(fd, KEYS, NOW)
+    assert res["mode"] == "feed" and res["at"].startswith("2026-12-19T09:30")                    # as old as the feed, not as new as the build
+    fresh = P.collect_from_feed(feed([row(1)]), KEYS, NOW)
+    assert fresh["at"].startswith(NOW.isoformat(timespec="minutes")[:16])                       # a fresh feed keeps the build's time
