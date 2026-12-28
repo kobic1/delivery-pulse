@@ -13,7 +13,7 @@ import json
 import logging
 import os
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 
 from src.config_loader import load_rules
 from src.ingestion.people_registry import PeopleRegistry
@@ -52,12 +52,14 @@ class ManagerialSummaryReporter:
         pr_waiting: dict[str, int] | None = None,
         pr_waiting_days: int = 7,
         pr_dashboard_url: str | None = None,
+        pr_waiting_asof: str | None = None,
     ):
         self._engine = engine
         # Open PRs waiting more than N days, per project (None = data unavailable -> line omitted).
         self._pr_waiting = pr_waiting or {}
         self._pr_days = pr_waiting_days
         self._pr_url = pr_dashboard_url
+        self._pr_asof = pr_waiting_asof  # ISO day of the PR data the counts came from
         self._custom_views = [v for v in (custom_views or []) if v.get("recipient")]
         # One-time welcome for views flagged `welcome: true`. Kept in its own file (not
         # the daily guard's) so CI can persist it between runs without side effects.
@@ -303,9 +305,14 @@ class ManagerialSummaryReporter:
             f"<small>(filter: Status = Open, Open over {self._pr_days} d)</small>"
             if self._pr_url else ""
         )
+        # The counts are as of the data's day, not today: say which day that is.
+        asof = ""
+        if self._pr_asof:
+            day = date.fromisoformat(self._pr_asof)
+            asof = f", as of {day.day} {day:%b}"
         return (
             f"<p>🔀 <strong>{n}</strong> open pull request{'' if n == 1 else 's'} "
-            f"waiting more than {self._pr_days} days{link}</p>"
+            f"waiting more than {self._pr_days} days{asof}{link}</p>"
         )
 
     def _build_html(self, name, projects, by_project, rule_lookup, date_str, show_prs: bool = False) -> str:
