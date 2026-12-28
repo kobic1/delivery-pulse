@@ -75,3 +75,12 @@ def test_drafts_file_must_be_fresh(monkeypatch):
     assert m.drafts_from_repo("r", "b", "f", "t") == {("repo-a", 12)}
     monkeypatch.setattr(m, "load_rows", lambda **k: doc(200))
     assert m.drafts_from_repo("r", "b", "f", "t") is None
+
+
+def test_line_says_which_day_the_count_is_from():
+    from src.messaging.managerial_summary import ManagerialSummaryReporter
+    r = ManagerialSummaryReporter.__new__(ManagerialSummaryReporter)
+    r._pr_waiting, r._pr_days, r._pr_url, r._pr_asof = {"PMN": 3}, 7, None, "2026-12-08"
+    assert "waiting more than 7 days, as of 8 Dec</p>" in r._pr_line("PMN")
+    r._pr_asof = None
+    assert "as of" not in r._pr_line("PMN")

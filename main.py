@@ -217,6 +217,7 @@ def build_managerial_reporter(
 
     pr_cfg = ms_cfg.get("pr_waiting", {}) or {}
     pr_waiting = None
+    pr_waiting_asof = None
     if pr_cfg.get("enabled"):
         # Runs entirely on GitHub: the dashboard's data file is read from the private
         # pipeline repo with a read-only token (PR_DATA_TOKEN). PR_ROWS_FILE is only a local override.
@@ -251,6 +252,7 @@ def build_managerial_reporter(
             if drafts is None:
                 logger.warning("Open-drafts list unavailable - draft PRs are not excluded from the PR line")
             pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)), drafts=drafts)
+            pr_waiting_asof = data.get("asof")
             logger.info("PR waiting counts computed for %d project(s)", len(pr_waiting))   # no figures: the Actions log is public
         else:
             logger.warning("PR waiting data unavailable - the PR line is omitted from the summary")
@@ -271,6 +273,7 @@ def build_managerial_reporter(
         welcome_html=ms_cfg.get("custom_view_welcome"),
         welcome_state_path=alerting_cfg.get("managerial_welcome_file", ".managerial_welcome.json"),
         pr_waiting=pr_waiting,
+        pr_waiting_asof=pr_waiting_asof,
         pr_waiting_days=int(pr_cfg.get("days", 7)),
         pr_dashboard_url=pr_cfg.get("dashboard_url"),
     )
