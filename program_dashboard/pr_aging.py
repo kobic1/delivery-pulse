@@ -445,6 +445,8 @@ def closed_week_section(tok: str, keys, now: dt.datetime, post=None, sleep=time.
 # One search per key (about 3,800) takes more than an hour on the org's static-IP runner. A scheduled Claude routine reads the open pull requests, and the ones closed this week, from the GitHub
 # Power BI dataset and writes them to a feed file (PR_FEED_FILE); the build then reads that file and calls GitHub for nothing. What the dataset does not hold is left out and said so: the review
 # decision (approved / changes requested), the checks, the labels and the description (a key written only in the description is missed). A feed older than FEED_MAX_HOURS is not used.
+# PR_FEED_MAX_HOURS (environment) raises the limit for a build that cannot afford the GitHub read, so a stale feed (the routine that writes it failed for a day or two) still lets the page
+# refresh everything else: the pull request data then carries the FEED's time (`at`), not the build's, and the page shows that date instead of passing the old list off as current.
 FEED_MAX_HOURS = 30
 FEED_URL_RX = re.compile(r"https://github\.com/([^/]+)/([^/]+)/pull/(\d+)")
 
@@ -471,6 +473,14 @@ def feed_age_hours(feed: dict, now: dt.datetime) -> float | None:
     return None if not at else (now - dt.datetime.fromisoformat(at.replace("Z", "+00:00"))).total_seconds() / 3600
 
 
+def feed_max_hours() -> float:
+    """FEED_MAX_HOURS, or PR_FEED_MAX_HOURS from the environment when that is a larger number (a build that must not fall back to the hour-long GitHub read)."""
+    try:
+        return max(FEED_MAX_HOURS, float(os.environ.get("PR_FEED_MAX_HOURS", "") or 0))
+    except ValueError:
+        return FEED_MAX_HOURS
+
+
 def load_feed(path: str | None, now: dt.datetime, keys=None) -> dict | None:
     """The feed file when it is there, readable, of this organisation, not older than FEED_MAX_HOURS and (when `keys` is given) read for every one of those keys; otherwise None (and the build reads
     GitHub). A feed without a list of keys is not trusted for a key set: it would show no pull requests for a project the feed never read. Never raises."""
@@ -482,8 +492,9 @@ def load_feed(path: str | None, now: dt.datetime, keys=None) -> dict | None:
         print("warning: the pull request feed file is unreadable; GitHub is read instead", flush=True)
         return None
     age = feed_age_hours(feed, now)
-    if not isinstance(feed, dict) or feed.get("org", ORG) != ORG or age is None or not (-1 <= age <= FEED_MAX_HOURS):
-        print(f"warning: the pull request feed is not usable (age {None if age is None else round(age, 1)} h, limit {FEED_MAX_HOURS} h); GitHub is read instead", flush=True)
+    limit = feed_max_hours()
+    if not isinstance(feed, dict) or feed.get("org", ORG) != ORG or age is None or not (-1 <= age <= limit):
+        print(f"warning: the pull request feed is not usable (age {None if age is None else round(age, 1)} h, limit {limit} h); GitHub is read instead", flush=True)
         return None
     if keys is not None:
         have = {str(k).upper() for k in feed.get("keys") or []}
@@ -535,6 +546,10 @@ def feed_closed_nodes(feed: dict, since_day: dt.date) -> list:
 def collect_from_feed(feed: dict, keys, now: dt.datetime) -> dict:
     """The payload section DATA.prs from the feed: the same fields as a GitHub read, mode "feed"; the closed week from the feed's closed list."""
     at = now.isoformat(timespec="minutes")
+    age = feed_age_hours(feed, now)
+    if age is not None and age > FEED_MAX_HOURS:                           # a stale feed accepted by PR_FEED_MAX_HOURS: the list is as old as the feed, and says so
+        at = feed_ts(feed.get("generatedAt")) and dt.datetime.fromisoformat(feed_ts(feed["generatedAt"]).replace("Z", "+00:00")).isoformat(timespec="minutes")
+        print(f"warning: the pull request feed is {round(age, 1)} h old: the page shows the pull requests as of {at}", flush=True)
     nodes = feed_open_nodes(feed)
     recs, cnt = reduce_nodes(nodes, keys)
     today = now.astimezone(IL).date()
