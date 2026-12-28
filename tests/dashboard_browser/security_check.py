@@ -53,10 +53,12 @@ def month_end(d: dt.date) -> dt.date:
 
 
 def snapshot(now: dt.date, old: bool = False) -> dict:
-    """Points every Sunday and every month end over about 30 weeks, and the last sync (the day before the fixture's day). The baseline is the month end three months back.
+    """Points every Sunday and every month end over about 30 weeks, and the last sync, which is `now`: the page's as-of day (see asof()). A sync on the as-of day is always inside the
+    running week, month and quarter, so the shape of the fixture does not depend on the weekday or the date (a sync the day before fell in the previous week on a Monday, and in the previous
+    month or quarter on the first). The baseline is the month end three months back.
     old=True writes the older format ([am, cm, n], Critical and High only) from the same draw."""
     rnd = random.Random(7)
-    sync = now - dt.timedelta(days=1)
+    sync = now
     days, d = set(), sync - dt.timedelta(weeks=30)
     while d <= sync:
         if d.weekday() == 6 or d == month_end(d):
@@ -115,11 +117,16 @@ def snapshot(now: dt.date, old: bool = False) -> dict:
     return snap
 
 
+def asof(data) -> dt.date:
+    """The day the page calls today: the as-of day of the data (generated, 2 days back), in Israel time, never the clock. Every running period of the trend (week, month, quarter) starts from it."""
+    return dt.date.fromisoformat(data["generated"][:10])
+
+
 def page(mutate=None, template=None, security=True, old=False):
     data = MS.make(MS.il_today())
     data["build"] = {"sha": "abc1234", "dirty": False, "at": "2026-01-01T00:00+02:00"}
     if security is True:
-        data["security"] = snapshot(MS.il_today(), old=old)      # the page picks the running period from the real clock, not from data["generated"] (2 days back): dated from generated, the last sync fell in the previous week every Monday to Wednesday
+        data["security"] = snapshot(asof(data), old=old)      # dated from the page's as-of day, not the clock: the page's periods() starts at asOfDay(), 2 days before the clock, so a fixture or recount dated from the clock disagreed with the page by a week on a Monday
     elif security is None:
         data["security"] = None
     if mutate:
@@ -180,7 +187,7 @@ def periods(now: dt.date, gran: str):
 
 def expected(data, projects=None, gran="week"):
     """[state, critical, high, medium, low, point day] per period."""
-    snap, now = data["security"], MS.il_today()      # the same clock as the page and snapshot()
+    snap, now = data["security"], asof(data)      # the same day as the page and snapshot()
     S = sel_mask(projects if projects is not None else data["projects"])
     bits = [i for i in range(len(snap["products"])) if S & (1 << i)]
     fs, pts, out = first_seen(snap), snap["points"], []
