@@ -41,7 +41,7 @@ jobs:
           python main.py --run-once --project PMN --project PMSTND
           python main.py --run-once --project CXCO
 
-      - name: Send managerial summary to all subscribers
+      - name: Send managerial summary (PMN + PMSTND + CXCO)
         env:
           JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
           JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
@@ -55,7 +55,7 @@ jobs:
           PBI_DATASET_ID: ${{ secrets.PBI_DATASET_ID }}
           PBI_WORKSPACE_ID: ${{ secrets.PBI_WORKSPACE_ID }}
         run: |
-          python main.py --managerial-summary --project PMN --project PMSTND
+          python main.py --managerial-summary --project PMN --project PMSTND --project CXCO
 
       - name: Send managerial summary (CXSUP + CXWFM)
         env:
