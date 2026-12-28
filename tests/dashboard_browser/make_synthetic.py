@@ -19,6 +19,7 @@ import copy
 import datetime as dt
 import re
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -68,7 +69,9 @@ RCA_TEMPLATES = ["Synthetic template text one", "Synthetic template text two", "
 
 
 def il_today() -> dt.date:
-    return dt.datetime.now(IL).date()
+    """The fixture's "today": the Israel-local day. FIXTURE_TODAY=YYYY-MM-DD pins it, to run a check as if on another day (every weekday, a month or quarter start)."""
+    pinned = os.environ.get("FIXTURE_TODAY")
+    return dt.date.fromisoformat(pinned) if pinned else dt.datetime.now(IL).date()
 
 
 def h53(text: str, seed: int = 0) -> int:
