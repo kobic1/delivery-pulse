@@ -484,12 +484,12 @@ const READ_SECTIONS = { top: "Headline tiles", ...SECTIONS };                   
 const LINK_SECTIONS = { ...SECTIONS, other: "Outside a section" };
 const CONTROLS = { release: "Release", projects: "Projects", multi: "Multi-select toggle", teams: "Teams", dc: "Delivery Cycle", ax: "Accessibility Bugs", cfb: "Customer-Found Bugs", bugpri: "Bug priority",
   gran: "Week, Month or Quarter", cfbgrp: "Customer-found bugs grouping", dp: "Dependencies view", nfrtab: "NFR tabs", cx: "CXCROSS commitment type", caplevel: "Capability commitment level",
-  capby: "Capitalization grouping", capmeasure: "Capitalization measure", cycle: "Cycle choice", cytab: "Cycles detail tab", cystatus: "Cycles status filter", cypods: "Pod lists" };
+  capby: "Capitalization grouping", capmeasure: "Capitalization measure", capdone: "Done Capabilities: Committed only", cycle: "Cycle choice", cytab: "Cycles detail tab", cystatus: "Cycles status filter", cypods: "Pod lists" };
 const CONTROL_FAMILIES = [["Scope", ["release", "projects", "multi", "teams"]],
   ["Delivery and cycles", ["dc", "gran", "cycle", "cytab", "cystatus", "cypods"]],
   ["Quality", ["ax", "cfb", "bugpri", "cfbgrp"]],
   ["Dependencies and NFRs", ["dp", "nfrtab"]],
-  ["Capabilities and CXCROSS", ["cx", "caplevel", "capby", "capmeasure"]]];
+  ["Capabilities and CXCROSS", ["cx", "caplevel", "capby", "capmeasure", "capdone"]]];
 const DISCLOSURES = { how: "How this is calculated", data: "Show data", attn: "Needs Attention details", other: "Other details" };
 const DEVICES = { s: "Phone (narrow window)", m: "Tablet (medium window)", l: "Desktop (wide window)" };       // the page records the browser window width: 's' up to 480 px, 'm' up to 900 px, 'l' wider
 const DEVICE_ORDER = ["l", "m", "s"];

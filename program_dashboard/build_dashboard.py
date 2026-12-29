@@ -738,7 +738,7 @@ def collect_capabilities(j, known: dict, hier: dict = None) -> dict:
             caps[i["key"]] = rec(i)
             extra += 1
     print(f"capabilities: {extra} more that our epics point to (any project)", flush=True)
-    nofv = j.search(f'project in ({pkeys(CAP_PROJECTS)}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY', ["status"])
+    nofv = j.search(f'project in ({pkeys(PROJECTS)}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY', ["status"])
     no_fv = {"total": len(nofv), "done": sum(1 for i in nofv if (i["fields"].get("status") or {}).get("name") == "Done")}
     keys = sorted(k for k, v in caps.items() if v["p"] in PROJECTS and any(r in CAP_RELEASES for r in v["fv"]))
     rows = []

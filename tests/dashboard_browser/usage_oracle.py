@@ -52,7 +52,7 @@ IL = ZoneInfo("Asia/Jerusalem")
 FAST = {"tick": 100, "flush": 400, "first": 1500, "idle": 700, "split": 4000, "retry": [40, 90]}      # the page's 5 s / 30 s / 30 s / 60 s / 30 min, shortened (a tick of 100 ms stands for 5 s)
 SEC_KEYS = ["attn", "burnup", "eff", "ai", "bugs", "deps", "nfr", "cx", "capview", "cycles", "analysis"]
 VOC = {"sec": SEC_KEYS + ["top"], "nav": SEC_KEYS, "l": SEC_KEYS + ["other"],
-       "f": ["release", "projects", "multi", "teams", "dc", "ax", "cfb", "bugpri", "gran", "cfbgrp", "dp", "nfrtab", "cx", "caplevel", "capby", "capmeasure", "cycle", "cytab", "cystatus", "cypods"],
+       "f": ["release", "projects", "multi", "teams", "dc", "ax", "cfb", "bugpri", "gran", "cfbgrp", "dp", "nfrtab", "cx", "caplevel", "capby", "capmeasure", "capdone", "cycle", "cytab", "cystatus", "cypods"],
        "o": ["how", "data", "attn", "other"], "d": ["s", "m", "l"], "ro": ["ok", "fail", "declined"]}
 SESSION_KEYS = {"t", "s", "vs", "sec", "nav", "f", "l", "o", "r", "rs", "rt", "np", "d", "b", "bt", "fa", "lf", "lv", "g", "rr", "ro", "er", "erb", "x"}
 DOC_KEYS = {"u", "v", "first", "last", "w", "pr"}
