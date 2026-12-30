@@ -1,6 +1,6 @@
 """The CXCROSS priority order: read at build time from a Confluence page that lists the cross-product projects in priority bands, and match each CXCROSS Initiative to one row of it.
 
-The page is read through the same Jira basic auth the collector already uses (GET {JIRA_BASE_URL}/wiki/rest/api/content/{id}?expand=body.storage). What goes into the payload is small
+The page is read through the same Jira basic auth the collector already uses (GET {JIRA_BASE_URL}/wiki/api/v2/pages/{id}?body-format=storage). What goes into the payload is small
 and internal: `cxPrio` = {"groups": [band labels, in page order], "map": {InitiativeKey: {"g": band index, "r": row position in the page order, "n": the clean page row name}}}.
 Nothing else from the page is kept. Any failure (variable unset, no access, HTTP error, timeout, too few rows) returns None with one warning line: the build never fails because of this step.
 
@@ -326,7 +326,7 @@ def build(hier: dict, storage_html: str, overrides: dict[str, str] | None = None
 
 def fetch_page(session, base: str, page_id: str, timeout: int = 60) -> str:
     """The page's storage-format HTML (raises on any HTTP or network error; compute() catches it)."""
-    r = session.get(f"{base.rstrip('/')}/wiki/rest/api/content/{page_id}", params={"expand": "body.storage"}, timeout=timeout)
+    r = session.get(f"{base.rstrip('/')}/wiki/api/v2/pages/{page_id}", params={"body-format": "storage"}, timeout=timeout)
     r.raise_for_status()
     return r.json()["body"]["storage"]["value"]
 
