@@ -385,7 +385,7 @@ Vocabularies (`USAGE_VOC`, the one place they are defined; `tests/test_usage_rep
 |---|---|
 | section time (`sec`) | `attn`, `burnup`, `eff`, `ai`, `bugs`, `deps`, `nfr`, `cx`, `capview`, `cycles`, `analysis`, and `top` (the headline tiles above the first section anchor) |
 | section (`nav`, `l`) | the same eleven section ids of the Section Strip without `h-` and without `top`; `l` also has `other` |
-| control (`f`) | `release`, `projects`, `multi`, `teams`, `dc`, `ax`, `cfb`, `bugpri`, `gran`, `cfbgrp`, `dp`, `nfrtab`, `cx`, `caplevel`, `capby`, `capmeasure`, `cycle`, `cytab`, `cystatus`, `cypods` |
+| control (`f`) | `release`, `projects`, `multi`, `teams`, `dc`, `ax`, `cfb`, `bugpri`, `gran`, `cfbgrp`, `dp`, `nfrtab`, `cx`, `caplevel`, `capby`, `capmeasure`, `capdone`, `cycle`, `cytab`, `cystatus`, `cypods` |
 | disclosure (`o`) | `how` (How this is calculated), `data` (Show data), `attn` (a Needs Attention detail), `other` |
 | device (`d`) | `s`, `m`, `l` |
 | Refresh outcome (`ro`) | `ok`, `fail`, `declined` |

@@ -1246,7 +1246,7 @@ function applyArea(name) {                                                     /
 const DC_IDS = ["1", "2"];                                   // the Delivery Cycle filter: the cycles it can show (Delivery Cycle 1 and 2); state.dc holds the ones shown, both by default
 const DC_OPTS = [["both", "Both cycles"], ["1", "Cycle 1"], ["2", "Cycle 2"]];      // the control is a choice of ONE of these (a radio group): "both" is state.dc = {1, 2}, "1" or "2" is that cycle alone
 const DEP_REL = ["all", "epics", "external", "blocking", "cx"], DEP_ATT = ["overdue", "unplanned", "gap"];      // the Dependencies quick filter: one relationship (radio) and any number of attention flags (checkboxes; a pair passes when it has any of them)
-const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), cyCm: new Set(), cySt: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}, secSev: new Set(["c", "h"]), secCount: "g", secPt: null, secPtAll: false});
+const defaults = () => ({release: DATA.current, projects: new Set(projectsAll), teams: new Set(), dc: new Set(DC_IDS), pods: new Set(), cyCm: new Set(), cySt: new Set(), ax: "no", bugPri: new Set(PRI_ALL), cfb: "all", capLvlOff: new Set(), gran: "month", cfbGroup: "version", depRel: "all", depAtt: new Set(), nfrTab: "project", cx: "all", cap: {by: "quarter", measure: "sp"}, capDone: "all", secSev: new Set(["c", "h"]), secCount: "g", secPt: null, secPtAll: false});
 const state = {...defaults()};
 let projMulti = false;                                         // the Multi-Select toggle; the mode is derived: 2 to 5 projects are always in multi-select mode, nothing is stored
 const resetFilters = () => { projMulti = false; ocfbOpen.clear(); CY_OPEN = null; CY_PODLIST = null; return Object.assign(state, defaults()); };
@@ -1277,6 +1277,7 @@ function readParams(h) {
   if (["category", "commitment", "capability", "team", "pod"].includes(h.get("nt"))) state.nfrTab = h.get("nt");
   if (["committed", "notset", "stretch"].includes(h.get("cx"))) state.cx = h.get("cx");
   if (h.get("cpg") === "release") state.cap.by = "release";
+  if (h.get("cdc") === "1") state.capDone = "committed";      // cdc=1: the Done Capabilities per Release chart counts Committed Capabilities only
   if (h.get("cpm") === "count") state.cap.measure = "count";                  // (an older link with ct= or cs=, the tab and status of the removed detail views, is not read: the page opens as it is)
 }
 function serialize() {
@@ -1303,6 +1304,7 @@ function serialize() {
   if (state.cx !== "all") h.set("cx", state.cx);
   if (state.cap.by !== "quarter") h.set("cpg", state.cap.by);
   if (state.cap.measure !== "sp") h.set("cpm", state.cap.measure);
+  if (state.capDone !== "all") h.set("cdc", "1");
   return h.toString();
 }
 function loadState() {
@@ -3725,16 +3727,16 @@ function renderCapabilities() {
 }
 
 // ---- Done Capabilities per Release (Release Analysis): the same chart form as the epic charts above. One bar per release: the light bar is every Capability with that fix version,
-// the dark part the Done ones (status named Done), the label "done/total" on top. A Capability with several fix versions counts under each. Follows the Projects filter (project of the Capability); Other only for All Projects.
-const capAllSel = () => state.projects.size === projectsAll.length;          // "Other" (CXCROSS) counts only when every project is selected
-const capInSel = c => projectsAll.includes(c.p) ? state.projects.has(c.p) : c.p === "CXCROSS" && capAllSel();          // the chart's population is exactly what a query names: project in (the selected projects, and CXCROSS for All Projects)
+// the dark part the Done ones (status named Done), the label "done/total" on top. A Capability with several fix versions counts under each. Follows the Projects filter (project of the Capability). CXCROSS Capabilities are not counted: they have their own section.
+const capCmOnly = () => state.capDone === "committed", capCmQ = () => capCmOnly() ? ` AND cf[10136] = ${q("Committed")}` : "";      // the chart's own choice: Capabilities with Commitment Level Committed only, or all of them
+const capInSel = c => projectsAll.includes(c.p) && state.projects.has(c.p) && (!capCmOnly() || c.cl === "Committed");          // the chart's population is exactly what a query names: project in (the selected projects)
 function capDoneRows() {
   const L = Object.entries(DATA.capList || {}).map(([k, c]) => ({k, ...c})).filter(capInSel), P = projectsAll;
   return DATA.releases.slice(1).map(r => { const all = L.filter(c => c.fv.includes(r)), done = all.filter(c => c.s === "Done");
-    return {r, all, done, byP: [...P, "Other"].map(p => { const l = all.filter(c => p === "Other" ? !P.includes(c.p) : c.p === p); return {p, all: l, done: l.filter(c => c.s === "Done")}; })}; });
+    return {r, all, done, byP: P.map(p => { const l = all.filter(c => c.p === p); return {p, all: l, done: l.filter(c => c.s === "Done")}; })}; });
 }
 const capKeyHref = (r, list, extra) => !list.length ? null          // always a query, never a list of keys: Jira recounts it when it is opened
-  : href(`project in (${pkeys([...projectsAll.filter(p => state.projects.has(p)), ...(capAllSel() ? ["CXCROSS"] : [])])}) AND issuetype = Capability AND status != Removed AND fixVersion = ${q(r)}${extra || ""}`);
+  : href(`project in (${pkeys(projectsAll.filter(p => state.projects.has(p)))}) AND issuetype = Capability AND status != Removed AND fixVersion = ${q(r)}${capCmQ()}${extra || ""}`);
 function renderCapDone() {
   const host = document.getElementById("capdone-chart"), data = document.getElementById("capdone-data"); if (!host) return;
   if (!DATA.capList) { host.innerHTML = `<div class="notice">The Capability list is not in this build. Run build_dashboard.py with --add-capabilities.</div>`; data.innerHTML = ""; return; }
@@ -3744,34 +3746,35 @@ function renderCapDone() {
   rows.forEach((row, i) => {
     const r = row.r, cx = x(i), yDone = yOf(row.done.length, sc.max), yTop = yOf(row.all.length, sc.max), nm = runName(r);
     const split = row.byP.filter(b => b.all.length).map(b => `${b.p} ${b.done.length}/${b.all.length}`).join(", "), few = row.all.length < MIN_N, fade = "";          // a bar's Done part is always the dark Done colour; a small total is flagged in the hover only
-    const tip = `${nm}\n${row.done.length} Done of ${nn(row.all.length, "Capability", "Capabilities")}${few ? "; fewer than 5" : ""}\n${split || "no Capabilities"}\n${capAllSel() ? "Includes Other (CXCROSS)" : `Projects: ${projectsAll.filter(p => state.projects.has(p)).join(", ")}`}`;
+    const tip = `${nm}\n${row.done.length} Done of ${nn(row.all.length, "Capability", "Capabilities")}${few ? "; fewer than 5" : ""}\n${split || "no Capabilities"}\nProjects: ${projectsAll.filter(p => state.projects.has(p)).join(", ")}${capCmOnly() ? "\nCommitment Level: Committed only" : ""}`;
     svg += ga(`<rect x="${cx - bw / 2}" y="${yTop}" width="${bw}" height="${H - PAD.b - yTop}" fill="var(--chart-capab-tint)" stroke="var(--chart-capab)" stroke-width="1.5"${fade}${isProv(r) ? ' stroke-dasharray="3 2"' : ""}/>` +
       `<text x="${cx}" y="${yTop - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--chart-capab-ink)">${row.done.length}/${row.all.length}</text>`, capKeyHref(r, row.all), tip);
     if (row.done.length) svg += ga(`<rect x="${cx - bw / 2}" y="${yDone}" width="${bw}" height="${H - PAD.b - yDone}" fill="var(--chart-capab)"${fade}/>`, capKeyHref(r, row.done, " AND status = Done"), `${nm}\n${row.done.length} Done of ${nn(row.all.length, "Capability", "Capabilities")}\n${split}`);
     svg += relLabel(r, cx);
   });
-  const nf = DATA.capNoFv, others = [...new Set(Object.values(DATA.capList).filter(c => !projectsAll.includes(c.p)).map(c => c.p))].sort();
-  const selP = projectsAll.filter(p => state.projects.has(p)), noFvHref = href(`project in (${pkeys(capAllSel() ? [...projectsAll, "CXCROSS"] : selP)}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY`);
-  const noFvTxt = capAllSel() ? (nf ? `${tlink(nf.total, noFvHref, `${nn(nf.total, "Capability has", "Capabilities have")} no fix version`)} Capabilities have no fix version (${nf.done} Done) and are in no bar.` : "The number of Capabilities with no fix version is not in this build.")
-    : `${tlink("Capabilities with no fix version", noFvHref, "Capabilities of the selected projects with no fix version\nThey are in no bar.")} are in no bar (the count is held for All Projects only).`;
-  host.innerHTML = `<div class="chart cc" data-chart="capab"><h3>Done Capabilities per Release</h3><div class="cc-ctl" aria-hidden="true"></div><div class="chartscroll"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${W}px" role="img" aria-label="Done Capabilities per release, ${rels.length} releases. The same values are in the data table attached to this chart." aria-describedby="capdone-data">${svg}</svg></div>` +
+  const nf = DATA.capNoFv;
+  const selP = projectsAll.filter(p => state.projects.has(p)), noFvHref = href(`project in (${pkeys(selP)}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY${capCmQ()}`);
+  const noFvTxt = state.projects.size === projectsAll.length && !capCmOnly() ? (nf ? `${tlink(nf.total, noFvHref, `${nn(nf.total, "Capability has", "Capabilities have")} no fix version`)} Capabilities have no fix version (${nf.done} Done) and are in no bar.` : "The number of Capabilities with no fix version is not in this build.")
+    : `${tlink("Capabilities with no fix version", noFvHref, "Capabilities of the selected projects with no fix version\nThey are in no bar.")} are in no bar (the count is held for All Projects and all Commitment Levels only).`;
+  host.innerHTML = `<div class="chart cc" data-chart="capab"><h3>Done Capabilities per Release</h3><div class="cc-ctl capctl"><fieldset class="capfs"><legend>Commitment Level</legend><span class="chips seg" id="f-capdone"><label class="chip${capCmOnly() ? "" : " on"}"><input type="radio" name="f-capdone" value="all"${capCmOnly() ? "" : " checked"}> All</label><label class="chip${capCmOnly() ? " on" : ""}"><input type="radio" name="f-capdone" value="committed"${capCmOnly() ? " checked" : ""}> Committed only</label></span></fieldset></div><div class="chartscroll"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${W}px" role="img" aria-label="Done Capabilities per release, ${rels.length} releases. The same values are in the data table attached to this chart." aria-describedby="capdone-data">${svg}</svg></div>` +
     chartFoot("capab", `Done Capabilities per release. Dark part: Done. Light part: open. Label: Done / all.`, howBody({id: "ch-capab",
     defs: [
       ["Capability", `a Jira issue of type Capability, counted by its Fix Version. One with several fix versions counts in each release; one with none is in no bar.`],
       ["Done", `the status named Done. The label is Done / all Capabilities with that fix version.`],
-      ["Other", `CXCROSS Capabilities. They count only when All Projects is selected.`]
+      ["Commitment Level", `All counts every Capability. Committed only counts the Capabilities whose Commitment Level field is Committed; Stretch, Requires Additional Resources and Not Set are left out. The choice applies to this chart only.`],
     ],
-    left: `Removed Capabilities, and Capabilities of projects that are not on this page.`,
+    left: `Removed Capabilities, CXCROSS Capabilities (they have their own section), and Capabilities of projects that are not on this page.`,
     know: `Follows Projects only (the project of the Capability); Teams do not apply. A dashed outline marks a running release; the hover says when a bar has fewer than 5 Capabilities. Data as of ${esc(ilLabel(DATA.capPulledAt || DATA.generated))}; Refresh updates Capabilities.`,
     more: [
       ["Capabilities with no fix version", `${noFvTxt}`]
     ]})) + `</div>`;
+  { const f = host.querySelector("#f-capdone"); if (f) f.onchange = e => { state.capDone = e.target.value === "committed" ? "committed" : "all"; saveState(); renderCapDone(); }; }
   const P = selP;
-  const cell = (r, l, project) => { const done = l.done, all = l.all, base = project ? `project = ${pkey(project === "Other" ? "CXCROSS" : project)} AND ` : "";
-    const one = (list, extra, tip) => list.length ? tlink(list.length, project ? href(`${base}issuetype = Capability AND status != Removed AND fixVersion = ${q(r)}${extra}`) : capKeyHref(r, list, extra), tip) : "0";
+  const cell = (r, l, project) => { const done = l.done, all = l.all, base = project ? `project = ${pkey(project)} AND ` : "";
+    const one = (list, extra, tip) => list.length ? tlink(list.length, project ? href(`${base}issuetype = Capability AND status != Removed AND fixVersion = ${q(r)}${capCmQ()}${extra}`) : capKeyHref(r, list, extra), tip) : "0";
     return `${one(done, " AND status = Done", `${nn(done.length, "Done Capability", "Done Capabilities")} with fix version ${r}${project ? " in " + project : ""}`)} / ${one(all, "", `${nn(all.length, "Capability", "Capabilities")} with fix version ${r}${project ? " in " + project : ""}`)}`; };
-  const cdTable = dataTable("capdone-data", "Done Capabilities over all Capabilities with that fix version, per release and project of the Capability", ["Release", ...P, ...(capAllSel() ? ["Other"] : []), "Total"],
-    rows.map(row => [esc(row.r) + (isProv(row.r) ? "*" : ""), ...row.byP.filter(b => b.p !== "Other" ? P.includes(b.p) : capAllSel()).map(b => cell(row.r, b, b.p)), cell(row.r, {done: row.done, all: row.all}, null)]));
+  const cdTable = dataTable("capdone-data", "Done Capabilities over all Capabilities with that fix version, per release and project of the Capability", ["Release", ...P, "Total"],
+    rows.map(row => [esc(row.r) + (isProv(row.r) ? "*" : ""), ...row.byP.filter(b => P.includes(b.p)).map(b => cell(row.r, b, b.p)), cell(row.r, {done: row.done, all: row.all}, null)]));
   { const nt = `<div class="cap">${noFvTxt} Each cell is Done / all.</div>`; const hc = host.querySelector(".cc-foot details.more"); if (hc) hc.insertAdjacentHTML("beforeend", `<div class="tablewrap">${cdTable}</div>`); const sr = data.querySelector(".sr"); if (sr) sr.insertAdjacentHTML("beforeend", nt); }
   const sm = data.querySelector("summary"); if (sm) sm.textContent = "Show data, done Capabilities";
 }
@@ -5300,7 +5303,7 @@ function syncProductUi() {
 function filterChanges() {
   const same = (a, b) => a.size === b.length && b.every(x => a.has(x));
   return {release: state.release !== DATA.current, projects: !same(state.projects, projectsAll), teams: state.teams.size > 0, dc: !dcState().all, pods: state.pods.size > 0 && state.projects.size === 1, cyflt: cyFltOn(),
-    bugpri: state.bugPri.size !== PRI_ALL.length, cfb: state.cfb !== "all", caplevel: capLevelChanged(), ax: state.ax !== "no", period: state.gran !== "month", cfbgrp: state.cfbGroup !== "version", depfilter: state.depRel !== "all" || state.depAtt.size > 0, nfrtab: state.nfrTab !== "project", cx: state.cx !== "all", cap: state.cap.by !== "quarter" || state.cap.measure !== "sp"};
+    bugpri: state.bugPri.size !== PRI_ALL.length, cfb: state.cfb !== "all", caplevel: capLevelChanged(), ax: state.ax !== "no", period: state.gran !== "month", cfbgrp: state.cfbGroup !== "version", depfilter: state.depRel !== "all" || state.depAtt.size > 0, nfrtab: state.nfrTab !== "project", cx: state.cx !== "all", cap: state.cap.by !== "quarter" || state.cap.measure !== "sp", capdone: state.capDone !== "all"};
 }
 function syncControls() {
   const ch = filterChanges(), nCh = Object.values(ch).filter(Boolean).length;
@@ -5806,7 +5809,7 @@ async function capsRefresh(mcp, say, sinceDay) {                  // Capabilitie
   const rels = DATA.releases.map(r => `"${r}"`).join(", ");
   const res = await fetchAll(mcp, `project in (${pkeys([...DATA.projects, "CXCROSS"])}) AND issuetype = Capability AND (updated >= "${sinceDay}" OR fixVersion in (${rels}))`, (pg, n) => say(`Capabilities: page ${pg}, ${n} issues read so far.`), ["summary", "status", "issuetype", "fixVersions", "project", "parent", "customfield_10136"]);
   if (res.truncated) throw {code: "tool_error", message: "more Capabilities than the page limit; ask for a full rebuild"};
-  const nofv = await fetchAll(mcp, `project in (${pkeys([...DATA.projects, "CXCROSS"])}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY`, (pg, n) => say(`Capabilities without a fix version: page ${pg}, ${n} issues read so far.`), ["status"]);      // both reads finish before anything is applied
+  const nofv = await fetchAll(mcp, `project in (${pkeys(DATA.projects)}) AND issuetype = Capability AND status != Removed AND fixVersion is EMPTY`, (pg, n) => say(`Capabilities without a fix version: page ${pg}, ${n} issues read so far.`), ["status"]);      // both reads finish before anything is applied
   const L = DATA.capList, H = DATA.hier || {}; let changed = 0;
   for (const n of res.nodes) {
     const f = n.fields || {}, k = n.key, st = f.status && f.status.name, fv = (f.fixVersions || []).map(v => v.name), proj = (f.project && f.project.key) || k.split("-")[0];
@@ -6299,12 +6302,12 @@ const FTC = (() => {
 // A visit is a run of use: a new visit starts after 30 minutes without input and at Israel midnight (the old one is written first). A look at the page of 5 s or more with no input (a glance) is a visit too: it is written when the page is hidden or left (g = 1).
 // Timing: the first write happens only after the first real input, after 30 s of visible time, or when a glance ends; never at load and never inside an event handler except the hide/leave ones; then at most one write every 30 s while the page is visible and changed, plus when the page is hidden or left.
 // One write at a time; after 3 failed writes in a row, or a refusal that cannot succeed (for example a view-only viewer), the visit stops recording and the note disappears. A failure never reaches the page.
-const USAGE_VOC = {"sec":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis","top"],"nav":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis"],"l":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis","other"],"f":["release","projects","multi","teams","dc","ax","cfb","bugpri","gran","cfbgrp","dp","nfrtab","cx","caplevel","capby","capmeasure","cycle","cytab","cystatus","cypods"],"o":["how","data","attn","other"],"d":["s","m","l"],"ro":["ok","fail","declined"]};
+const USAGE_VOC = {"sec":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis","top"],"nav":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis"],"l":["attn","burnup","eff","ai","bugs","deps","nfr","cx","capview","cycles","analysis","other"],"f":["release","projects","multi","teams","dc","ax","cfb","bugpri","gran","cfbgrp","dp","nfrtab","cx","caplevel","capby","capmeasure","capdone","cycle","cytab","cystatus","cypods"],"o":["how","data","attn","other"],"d":["s","m","l"],"ro":["ok","fail","declined"]};
 const USAGE = (() => {
   const VOC = USAGE_VOC;
   const SCHEMA = 2, SEC_PER_TICK = 5, GLANCE_MIN = 5, VS_MAX = 86400, WEEKS_KEPT = 12, DAY_PRUNE = 20, DAY_KEEP = 10, MAP_CAP = 40, DOC_MAX = 90 * 1024, FAIL_MAX = 3, COUNT_MAX = 1000;
   const T = {tick: 5000, flush: 30000, first: 30000, idle: 60000, split: 30 * 60000, retry: [150, 600], ...(window.__dpUsageT || {})};       // the test page shortens these (window.__dpUsageT); the published page never sets it
-  const STATE_KEYS = {r: "release", p: "projects", t: "teams", dc: "dc", ax: "ax", bp: "bugpri", cfb: "cfb", clx: "caplevel", g: "gran", cg: "cfbgrp", dp: "dp", nt: "nfrtab", cx: "cx", cpg: "capby", cpm: "capmeasure"};
+  const STATE_KEYS = {r: "release", p: "projects", t: "teams", dc: "dc", ax: "ax", bp: "bugpri", cfb: "cfb", clx: "caplevel", g: "gran", cg: "cfbgrp", dp: "dp", nt: "nfrtab", cx: "cx", cpg: "capby", cpm: "capmeasure", cdc: "capdone"};
   const PERMANENT = new Set(["invalid_argument", "quota_exceeded", "revoked", "not_granted", "capability_disabled", "capability_removed", "transform_error"]);
   const BENIGN = /^ResizeObserver loop/;                                           // a browser notice about layout, not a fault of the page: counted apart (erb), never an error
   const born = Date.now();
