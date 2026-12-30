@@ -214,7 +214,7 @@ def test_the_page_is_read_with_the_expand_parameter_and_a_timeout():
     res = CP.compute(s, "https://jira.example.invalid/", HIER, env={"CXCROSS_PRIORITY_PAGE_ID": "12345"})
     assert res and "CXCROSS-1" in res["map"]
     url, params, timeout = s.calls[0]
-    assert url == "https://jira.example.invalid/wiki/rest/api/content/12345" and params == {"expand": "body.storage"} and timeout
+    assert url == "https://jira.example.invalid/wiki/api/v2/pages/12345" and params == {"body-format": "storage"} and timeout
 
 
 @pytest.mark.parametrize("case", ["unset", "blank", "http", "timeout", "bad_json", "few_rows"])
