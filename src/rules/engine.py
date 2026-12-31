@@ -390,7 +390,14 @@ class RuleEngine:
             days_since = (now - last_role_comment).days
             no_recent_comment = last_role_comment < now - timedelta(days=threshold_days)
 
+        unit_word = "business day" if use_business_days else "day"
+        if days_since is None:
+            summary = f"has no {role.replace('_', ' ')} comment yet"
+        else:
+            summary = (f"has had no {role.replace('_', ' ')} comment "
+                       f"for {days_since} {unit_word}{'' if days_since == 1 else 's'}")
         extra = {
+            "role_comment_summary": summary,
             "days_since_role_comment": days_since,
             "role_comment_threshold": threshold_days,
             "role_comment_unit": "business days" if use_business_days else "days",

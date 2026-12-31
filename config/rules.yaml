@@ -49,8 +49,7 @@ rules:
     emoji: "🟠"   # orange dot (overrides the severity color)
     message_template: |
       *No PM feedback for more than {role_comment_threshold} business days*
-      This epic is in Validation and hasn't received a product manager comment
-      in {days_since_role_comment} business days (or ever). Your input is needed to unblock the team.
+      This epic is in Validation and {role_comment_summary}. Your input is needed to unblock the team.
 
   - id: epic_complete_not_done
     status: Live
