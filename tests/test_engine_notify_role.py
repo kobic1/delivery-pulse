@@ -174,3 +174,15 @@ def test_context_contains_role_comment_fields():
     matches = engine.evaluate_rule(rule)
     assert "role_comment_threshold" in matches[0].context
     assert matches[0].context["role_comment_threshold"] == 7
+
+
+def test_comment_summary_reads_well_with_and_without_a_comment():
+    engine, _ = _engine(comments_by_key={"EPIC-1": []})
+    never = engine.evaluate_rule(_notify_role_rule())[0].context
+    assert never["role_comment_summary"] == "has no product manager comment yet"
+
+    old = IssueComment(account_id="pm1", display_name="P", email="p@example.invalid",
+                       created_at=datetime.utcnow() - timedelta(days=10))
+    engine, _ = _engine(people=[_pm(account_id="pm1")], comments_by_key={"EPIC-1": [old]})
+    stale = engine.evaluate_rule(_notify_role_rule())[0].context
+    assert stale["role_comment_summary"] == "has had no product manager comment for 10 days"
