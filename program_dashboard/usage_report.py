@@ -1036,14 +1036,14 @@ def growth_accounting(m: Model) -> list:
         act = m.active(ws)
         n = len(act)
         prev = ws - dt.timedelta(days=7)
-        row = {"ws": ws, "label": d_label(ws), "status": "provisional" if m.is_prov(ws) else "complete", "active": gn(n), "raw": n, "new": None, "continuing": None, "reactivated": None, "lapsed": None}
+        row = {"ws": ws, "label": d_label(ws), "status": "provisional" if m.is_prov(ws) else "complete", "active": gn(n), "raw": n, "visits": g(n, len(m.visits(ws))), "vraw": len(m.visits(ws)), "new": None, "continuing": None, "reactivated": None, "lapsed": None}
         if m.first_week is not None and prev >= m.first_week:
             pa = m.active(prev)
             cells = {"new": len(m.new(ws)), "continuing": sum(1 for u in act if u in pa and m.first_seen[u] < ws), "reactivated": sum(1 for u in act if u not in pa and m.first_seen[u] < ws), "lapsed": len(pa - act)}
             row.update(protect_group(cells, [(n, ["new", "continuing", "reactivated"]), (len(pa), ["continuing", "lapsed"])]))
         rows.append(row)
     n = len(m.active(m.cur))
-    rows.append({"ws": m.cur, "label": d_label(m.cur), "status": "in_progress", "active": gn(n), "raw": n, "new": None, "continuing": None, "reactivated": None, "lapsed": None})
+    rows.append({"ws": m.cur, "label": d_label(m.cur), "status": "in_progress", "active": gn(n), "raw": n, "visits": g(n, len(m.visits(m.cur))), "vraw": len(m.visits(m.cur)), "new": None, "continuing": None, "reactivated": None, "lapsed": None})
     return rows
 
 
@@ -1885,6 +1885,13 @@ details.vd > summary:focus-visible, a:focus-visible { outline:2px solid var(--bl
 .sub { margin:16px 0 0; }
 .sub:first-of-type { margin-top:0; }
 .sub .st { font-size:var(--t-cap); font-weight:600; margin:0 0 6px; }
+.tg { position:relative; }
+.tg > input { position:absolute; opacity:0; pointer-events:none; }
+.tg > label { display:inline-block; border:1px solid var(--rule, #9AA0AB); padding:5px 14px; font-size:var(--t-cap); cursor:pointer; background:#FFFFFF; color:var(--ink); margin:2px 0 6px; }
+.tg > label[for="wkm-p"] { border-radius:6px 0 0 6px; } .tg > label[for="wkm-v"] { border-radius:0 6px 6px 0; margin-left:-1px; }
+#wkm-p:checked ~ label[for="wkm-p"], #wkm-v:checked ~ label[for="wkm-v"] { background:var(--ink); color:#FFFFFF; border-color:var(--ink); }
+.tg > input:focus-visible + label { outline:2px solid var(--blue-ink); outline-offset:2px; }
+#wkm-p:checked ~ .tgv, #wkm-v:checked ~ .tgp { display:none; }
 .verdict { margin:10px 0 0; padding:8px 12px; background:var(--panel); border-radius:var(--radius-s); font-size:var(--t-cap); }
 .verdict b { font-weight:600; }
 .wtd { margin:12px 0 0; }
@@ -2686,34 +2693,37 @@ def _tick_label(label: str) -> str:
     return ("W1 starts" if label.startswith("W1 starts") else "Delivery Cycle 1 ends" if label.startswith("End of W6") else "Release ends" if label.startswith("Release end") else label)
 
 
-def _chart_weeks(a: dict) -> str:
+def _chart_weeks(a: dict, measure: str = "people") -> str:
     """People active per Sunday-to-Saturday week: a line and area for the complete weeks, hatched columns for the incomplete ones (the provisional first week and the week in progress), the usual range, the calendar events."""
     rows, comp, m = a["weeks"], a["compared"], a["model"]
+    ak, rk, noun = ("active", "raw", "people") if measure == "people" else ("visits", "vraw", "visits")
+    if measure != "people":
+        comp = None                                                                        # the usual range is computed for people only
     n = len(rows)
-    vis = [w["raw"] for w in rows if w["active"] != SMALL]
+    vis = [w[rk] for w in rows if w[ak] != SMALL]
     hi_band = comp["raw_hi"] if comp and comp.get("raw_hi") is not None else 0
     top, step = nice_axis(max(vis + [hi_band, 1]))
     lines, labels = _grid(top, step)
     slots, parts, runs, cur, ticks = [], [], [], [], []
-    last_c = max((i for i, w in enumerate(rows) if w["status"] == "complete" and w["active"] != SMALL), default=None)
+    last_c = max((i for i, w in enumerate(rows) if w["status"] == "complete" and w[ak] != SMALL), default=None)
     for i, w in enumerate(rows):
         tag = "provisional, data starts mid-week" if w["status"] == "provisional" else "so far this week, not comparable" if w["status"] == "in_progress" else ""
-        val = SMALL if w["active"] == SMALL else str(w["active"])
-        parts.append(f"{w['label']}: {val} people" + (f" ({tag})" if tag else ""))
-        tip = e(f"{w['label']}: {val} people" + (f" ({tag})" if tag else ""))
-        y = 100 * w["raw"] / top
-        keep = "" if (i in (0, n - 1, last_c) or w["raw"] == max(vis + [0])) else " nk"
+        val = SMALL if w[ak] == SMALL else str(w[ak])
+        parts.append(f"{w['label']}: {val} {noun}" + (f" ({tag})" if tag else ""))
+        tip = e(f"{w['label']}: {val} {noun}" + (f" ({tag})" if tag else ""))
+        y = 100 * w[rk] / top
+        keep = "" if (i in (0, n - 1, last_c) or w[rk] == max(vis + [0])) else " nk"
         if w["status"] != "complete":
-            if w["active"] == SMALL:
+            if w[ak] == SMALL:
                 slots.append(f'<div class="slot" title="{tip}"><i class="stub"></i></div>')
-            elif w["raw"] == 0:
+            elif w[rk] == 0:
                 slots.append(f'<div class="slot" title="{tip}"><i class="zero"></i></div>')
             else:
-                slots.append(f'<div class="slot" title="{tip}"><i class="hbar" style="height:{max(1.5, y):.1f}%"></i><span class="vl{keep}" style="bottom:calc({y:.1f}% + 5px)">{w["raw"]}</span></div>')
+                slots.append(f'<div class="slot" title="{tip}"><i class="hbar" style="height:{max(1.5, y):.1f}%"></i><span class="vl{keep}" style="bottom:calc({y:.1f}% + 5px)">{w[rk]}</span></div>')
             if cur:
                 runs.append(cur)
                 cur = []
-        elif w["active"] == SMALL:
+        elif w[ak] == SMALL:
             slots.append(f'<div class="slot" title="{tip}"><i class="stub"></i></div>')
             if cur:
                 runs.append(cur)
@@ -2721,7 +2731,7 @@ def _chart_weeks(a: dict) -> str:
         else:
             cur.append((i, y))
             big = " big" if i == last_c else ""
-            slots.append(f'<div class="slot" title="{tip}"><i class="dot{big}" style="bottom:{y:.1f}%"></i><span class="vl{keep}" style="bottom:calc({y:.1f}% + {13 if i == last_c else 10}px)">{w["raw"]}</span></div>')
+            slots.append(f'<div class="slot" title="{tip}"><i class="dot{big}" style="bottom:{y:.1f}%"></i><span class="vl{keep}" style="bottom:calc({y:.1f}% + {13 if i == last_c else 10}px)">{w[rk]}</span></div>')
     if cur:
         runs.append(cur)
     xy = lambda i, y: (100 * (i + 0.5) / n, 100 - y)
@@ -2747,7 +2757,7 @@ def _chart_weeks(a: dict) -> str:
         tk.append(f'<div class="tk{cls}{fl}" style="left:{x:.2f}%;--r:{r}"><span class="tl">{e(lb)}</span></div>')
         cal_txt.append(f"{d_label(d)}: {lb}")
     xl = "".join(f'<span class="{"" if (n - 1 - i) % 3 == 0 else "nk"}">{e(w["label"])}</span>' for i, w in enumerate(rows))
-    summary = (f"People active per Sunday-to-Saturday week, {rows[0]['label']} to {rows[-1]['label']}. " + "; ".join(parts) + "." + band_txt
+    summary = (f"{noun.capitalize()} per Sunday-to-Saturday week, {rows[0]['label']} to {rows[-1]['label']}. " + "; ".join(parts) + "." + band_txt
                + (" Calendar: " + "; ".join(cal_txt) + "." if cal_txt else ""))
     inner = (f'<div class="ya" aria-hidden="true">{labels}</div><div class="pa" style="--n:{n}">{lines}{band}<div class="slots" style="--n:{n}">{"".join(slots)}</div>{svg}{"".join(tk)}</div>'
              f'<div class="xa" style="--n:{n}" aria-hidden="true">{xl}</div>')
@@ -2758,9 +2768,9 @@ def _week_table(a: dict) -> str:
     body = []
     for w in a["weeks"]:
         tag = "provisional: data starts mid-week" if w["status"] == "provisional" else "so far, not comparable" if w["status"] == "in_progress" else ""
-        cells = "".join(f'<td class="n">{num(w[k]) if w[k] is not None else "-"}</td>' for k in ("new", "continuing", "reactivated", "lapsed"))
+        cells = f'<td class="n">{num(w["visits"])}</td>' + "".join(f'<td class="n">{num(w[k]) if w[k] is not None else "-"}</td>' for k in ("new", "continuing", "reactivated", "lapsed"))
         body.append(f'<tr><th scope="row">{e(w["label"])}' + (f'<div class="cap2">{e(tag)}</div>' if tag else "") + f'</th><td class="n">{num(w["active"])}</td>{cells}</tr>')
-    return ('<table class="wk-table" id="weeks"><thead><tr><th scope="col">Week starting (Sunday)</th><th scope="col" class="n">People</th><th scope="col" class="n">New</th><th scope="col" class="n">Continuing</th><th scope="col" class="n">Back after a gap</th>'
+    return ('<table class="wk-table" id="weeks"><thead><tr><th scope="col">Week starting (Sunday)</th><th scope="col" class="n">People</th><th scope="col" class="n">Visits</th><th scope="col" class="n">New</th><th scope="col" class="n">Continuing</th><th scope="col" class="n">Back after a gap</th>'
             f'<th scope="col" class="n">Lapsed</th></tr></thead><tbody>{"".join(body)}</tbody></table>')
 
 
@@ -2846,9 +2856,17 @@ def _wtd_block(w: dict) -> str:
 def _trend(a: dict) -> str:
     gv, dv = a["growth"], a["daily"]
     rows = a["weeks"]
-    cap_w = f"Distinct people with a visit in each Sunday-to-Saturday week, {rows[0]['label']} to {rows[-1]['label']}."
-    leg = _legend([("ln", "Complete week"), ("hb", "Incomplete week")] + ([("hg", SMALL)] if MIN_USERS > 1 else []) + ([("bd", "Usual range")] if a["compared"] and a["compared"].get("raw_hi") is not None else []) + [("tk", "Calendar event")])
-    week = panel("People active per week", cap_w, _chart_weeks(a) + leg + f'<p class="verdict" id="growth"><b>Is adoption growing?</b> {e(gv["text"])}</p>' + _wtd_block(a["wtd"]), show_data(_week_table(a)), "p-weeks")
+    lab = f"{rows[0]['label']} to {rows[-1]['label']}"
+    cap_p = f"Distinct people with a visit in each Sunday-to-Saturday week, {lab}."
+    cap_v = f"Visits in each Sunday-to-Saturday week, {lab}. A visit is one session of the page; the same person can make several."
+    band = [("bd", "Usual range")] if a["compared"] and a["compared"].get("raw_hi") is not None else []
+    leg_p = _legend([("ln", "Complete week"), ("hb", "Incomplete week")] + ([("hg", SMALL)] if MIN_USERS > 1 else []) + band + [("tk", "Calendar event")])
+    leg_v = _legend([("ln", "Complete week"), ("hb", "Incomplete week")] + ([("hg", SMALL)] if MIN_USERS > 1 else []) + [("tk", "Calendar event")])
+    toggle = ('<div class="tg" role="radiogroup" aria-label="Count per week"><input type="radio" name="wkm" id="wkm-p" checked><label for="wkm-p">People</label>'
+              '<input type="radio" name="wkm" id="wkm-v"><label for="wkm-v">Visits</label>'
+              f'<div class="tgp"><p class="cap">{e(cap_p)}</p>{_chart_weeks(a, "people")}{leg_p}</div>'
+              f'<div class="tgv"><p class="cap">{e(cap_v)}</p>{_chart_weeks(a, "visits")}{leg_v}</div></div>')
+    week = panel("Activity per week", "", toggle + f'<p class="verdict" id="growth"><b>Is adoption growing?</b> {e(gv["text"])}</p>' + _wtd_block(a["wtd"]), show_data(_week_table(a)), "p-weeks")
     cap_d = f"Distinct people per day, {d_label(dv['days'][0]['day'])} to {d_label(dv['days'][-1]['day'])}."
     leg_d = _legend([("hb", "Today so far"), ("we", "Friday, Saturday")] + ([("hg", SMALL)] if MIN_USERS > 1 else []))
     mk = "".join(f"<li>{d_label(d)}: {e(label)}</li>" for d, label, _ in dv["marks"])

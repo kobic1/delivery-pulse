@@ -780,38 +780,40 @@ function _tick_label(label) {
 }
 
 
-function _chart_weeks(a) {
+function _chart_weeks(a, measure = "people") {
   // People active per Sunday-to-Saturday week: a line and area for the complete weeks, hatched columns for the incomplete ones (the provisional first week and the week in progress), the usual range, the calendar events.
-  const rows = a["weeks"], comp = a["compared"], m = a["model"];
+  const rows = a["weeks"], m = a["model"];
+  const [ak, rk, noun] = measure === "people" ? ["active", "raw", "people"] : ["visits", "vraw", "visits"];
+  const comp = measure === "people" ? a["compared"] : null;                                   // the usual range is computed for people only
   const n = rows.length;
-  const vis = rows.filter(w => w["active"] !== SMALL).map(w => w["raw"]);
+  const vis = rows.filter(w => w[ak] !== SMALL).map(w => w[rk]);
   const hi_band = comp && comp["raw_hi"] !== null && comp["raw_hi"] !== undefined ? comp["raw_hi"] : 0;
   const [top, step] = nice_axis(Math.max(...vis, hi_band, 1));
   const [lines, labels] = _grid(top, step);
   const slots = [], parts = [], runs = [], ticks = [];
   let cur = [];
   let last_c = null;
-  rows.forEach((w, i) => { if (w["status"] === "complete" && w["active"] !== SMALL) last_c = i; });
+  rows.forEach((w, i) => { if (w["status"] === "complete" && w[ak] !== SMALL) last_c = i; });
   const vmax = Math.max(...vis, 0);
   rows.forEach((w, i) => {
     const tag = w["status"] === "provisional" ? "provisional, data starts mid-week" : w["status"] === "in_progress" ? "so far this week, not comparable" : "";
-    const val = w["active"] === SMALL ? SMALL : String(w["active"]);
-    parts.push(`${w['label']}: ${val} people` + (tag ? ` (${tag})` : ""));
-    const tip = e(`${w['label']}: ${val} people` + (tag ? ` (${tag})` : ""));
-    const y = 100 * w["raw"] / top;
-    const keep = (i === 0 || i === n - 1 || i === last_c || w["raw"] === vmax) ? "" : " nk";
+    const val = w[ak] === SMALL ? SMALL : String(w[ak]);
+    parts.push(`${w['label']}: ${val} ${noun}` + (tag ? ` (${tag})` : ""));
+    const tip = e(`${w['label']}: ${val} ${noun}` + (tag ? ` (${tag})` : ""));
+    const y = 100 * w[rk] / top;
+    const keep = (i === 0 || i === n - 1 || i === last_c || w[rk] === vmax) ? "" : " nk";
     if (w["status"] !== "complete") {
-      if (w["active"] === SMALL) slots.push(`<div class="slot" title="${tip}"><i class="stub"></i></div>`);
-      else if (w["raw"] === 0) slots.push(`<div class="slot" title="${tip}"><i class="zero"></i></div>`);
-      else slots.push(`<div class="slot" title="${tip}"><i class="hbar" style="height:${pyfmt(Math.max(1.5, y), '.1f')}%"></i><span class="vl${keep}" style="bottom:calc(${pyfmt(y, '.1f')}% + 5px)">${w["raw"]}</span></div>`);
+      if (w[ak] === SMALL) slots.push(`<div class="slot" title="${tip}"><i class="stub"></i></div>`);
+      else if (w[rk] === 0) slots.push(`<div class="slot" title="${tip}"><i class="zero"></i></div>`);
+      else slots.push(`<div class="slot" title="${tip}"><i class="hbar" style="height:${pyfmt(Math.max(1.5, y), '.1f')}%"></i><span class="vl${keep}" style="bottom:calc(${pyfmt(y, '.1f')}% + 5px)">${w[rk]}</span></div>`);
       if (cur.length) { runs.push(cur); cur = []; }
-    } else if (w["active"] === SMALL) {
+    } else if (w[ak] === SMALL) {
       slots.push(`<div class="slot" title="${tip}"><i class="stub"></i></div>`);
       if (cur.length) { runs.push(cur); cur = []; }
     } else {
       cur.push([i, y]);
       const big = i === last_c ? " big" : "";
-      slots.push(`<div class="slot" title="${tip}"><i class="dot${big}" style="bottom:${pyfmt(y, '.1f')}%"></i><span class="vl${keep}" style="bottom:calc(${pyfmt(y, '.1f')}% + ${i === last_c ? 13 : 10}px)">${w["raw"]}</span></div>`);
+      slots.push(`<div class="slot" title="${tip}"><i class="dot${big}" style="bottom:${pyfmt(y, '.1f')}%"></i><span class="vl${keep}" style="bottom:calc(${pyfmt(y, '.1f')}% + ${i === last_c ? 13 : 10}px)">${w[rk]}</span></div>`);
     }
   });
   if (cur.length) runs.push(cur);
@@ -840,7 +842,7 @@ function _chart_weeks(a) {
     cal_txt.push(`${d_label(d)}: ${lb}`);
   });
   const xl = rows.map((w, i) => `<span class="${(n - 1 - i) % 3 === 0 ? "" : "nk"}">${e(w["label"])}</span>`).join("");
-  const summary = (`People active per Sunday-to-Saturday week, ${rows[0]['label']} to ${rows[rows.length - 1]['label']}. ` + parts.join("; ") + "." + band_txt
+  const summary = (`${noun.charAt(0).toUpperCase() + noun.slice(1)} per Sunday-to-Saturday week, ${rows[0]['label']} to ${rows[rows.length - 1]['label']}. ` + parts.join("; ") + "." + band_txt
                    + (cal_txt.length ? " Calendar: " + cal_txt.join("; ") + "." : ""));
   const inner = (`<div class="ya" aria-hidden="true">${labels}</div><div class="pa" style="--n:${n}">${lines}${band}<div class="slots" style="--n:${n}">${slots.join("")}</div>${svg}${tk.join("")}</div>`
                  + `<div class="xa" style="--n:${n}" aria-hidden="true">${xl}</div>`);
@@ -852,10 +854,10 @@ function _week_table(a) {
   const body = [];
   for (const w of a["weeks"]) {
     const tag = w["status"] === "provisional" ? "provisional: data starts mid-week" : w["status"] === "in_progress" ? "so far, not comparable" : "";
-    const cells = ["new", "continuing", "reactivated", "lapsed"].map(k => `<td class="n">${w[k] !== null && w[k] !== undefined ? num(w[k]) : "-"}</td>`).join("");
+    const cells = `<td class="n">${num(w["visits"])}</td>` + ["new", "continuing", "reactivated", "lapsed"].map(k => `<td class="n">${w[k] !== null && w[k] !== undefined ? num(w[k]) : "-"}</td>`).join("");
     body.push(`<tr><th scope="row">${e(w["label"])}` + (tag ? `<div class="cap2">${e(tag)}</div>` : "") + `</th><td class="n">${num(w["active"])}</td>${cells}</tr>`);
   }
-  return ('<table class="wk-table" id="weeks"><thead><tr><th scope="col">Week starting (Sunday)</th><th scope="col" class="n">People</th><th scope="col" class="n">New</th><th scope="col" class="n">Continuing</th><th scope="col" class="n">Back after a gap</th>'
+  return ('<table class="wk-table" id="weeks"><thead><tr><th scope="col">Week starting (Sunday)</th><th scope="col" class="n">People</th><th scope="col" class="n">Visits</th><th scope="col" class="n">New</th><th scope="col" class="n">Continuing</th><th scope="col" class="n">Back after a gap</th>'
           + `<th scope="col" class="n">Lapsed</th></tr></thead><tbody>${body.join("")}</tbody></table>`);
 }
 
@@ -950,10 +952,17 @@ function _wtd_block(w) {
 function _trend(a) {
   const gv = a["growth"], dv = a["daily"];
   const rows = a["weeks"];
-  const cap_w = `Distinct people with a visit in each Sunday-to-Saturday week, ${rows[0]['label']} to ${rows[rows.length - 1]['label']}.`;
-  const has_band = a["compared"] && a["compared"]["raw_hi"] !== null && a["compared"]["raw_hi"] !== undefined;
-  const leg = _legend([["ln", "Complete week"], ["hb", "Incomplete week"]].concat(MIN_USERS > 1 ? [["hg", SMALL]] : []).concat(has_band ? [["bd", "Usual range"]] : []).concat([["tk", "Calendar event"]]));
-  const week = panel("People active per week", cap_w, _chart_weeks(a) + leg + `<p class="verdict" id="growth"><b>Is adoption growing?</b> ${e(gv["text"])}</p>` + _wtd_block(a["wtd"]), show_data(_week_table(a)), "p-weeks");
+  const lab = `${rows[0]['label']} to ${rows[rows.length - 1]['label']}`;
+  const cap_p = `Distinct people with a visit in each Sunday-to-Saturday week, ${lab}.`;
+  const cap_v = `Visits in each Sunday-to-Saturday week, ${lab}. A visit is one session of the page; the same person can make several.`;
+  const band = a["compared"] && a["compared"]["raw_hi"] !== null && a["compared"]["raw_hi"] !== undefined ? [["bd", "Usual range"]] : [];
+  const leg_p = _legend([["ln", "Complete week"], ["hb", "Incomplete week"]].concat(MIN_USERS > 1 ? [["hg", SMALL]] : []).concat(band).concat([["tk", "Calendar event"]]));
+  const leg_v = _legend([["ln", "Complete week"], ["hb", "Incomplete week"]].concat(MIN_USERS > 1 ? [["hg", SMALL]] : []).concat([["tk", "Calendar event"]]));
+  const toggle = ('<div class="tg" role="radiogroup" aria-label="Count per week"><input type="radio" name="wkm" id="wkm-p" checked><label for="wkm-p">People</label>'
+                  + '<input type="radio" name="wkm" id="wkm-v"><label for="wkm-v">Visits</label>'
+                  + `<div class="tgp"><p class="cap">${e(cap_p)}</p>${_chart_weeks(a, "people")}${leg_p}</div>`
+                  + `<div class="tgv"><p class="cap">${e(cap_v)}</p>${_chart_weeks(a, "visits")}${leg_v}</div></div>`);
+  const week = panel("Activity per week", "", toggle + `<p class="verdict" id="growth"><b>Is adoption growing?</b> ${e(gv["text"])}</p>` + _wtd_block(a["wtd"]), show_data(_week_table(a)), "p-weeks");
   const cap_d = `Distinct people per day, ${d_label(dv['days'][0]['day'])} to ${d_label(dv['days'][dv['days'].length - 1]['day'])}.`;
   const leg_d = _legend([["hb", "Today so far"], ["we", "Friday, Saturday"]].concat(MIN_USERS > 1 ? [["hg", SMALL]] : []));
   const mk = dv["marks"].map(([d, label]) => `<li>${d_label(d)}: ${e(label)}</li>`).join("");

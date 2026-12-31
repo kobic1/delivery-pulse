@@ -50,7 +50,7 @@ function growth_accounting(m) {
     const act = m.active(ws);
     let n = act.size;
     const prev = d_add(ws, -7);
-    const row = {ws: ws, label: d_label(ws), status: m.is_prov(ws) ? "provisional" : "complete", active: gn(n), raw: n, new: null, continuing: null, reactivated: null, lapsed: null};
+    const row = {ws: ws, label: d_label(ws), status: m.is_prov(ws) ? "provisional" : "complete", active: gn(n), raw: n, visits: g(n, m.visits(ws).length), vraw: m.visits(ws).length, new: null, continuing: null, reactivated: null, lapsed: null};
     if (m.first_week !== null && prev >= m.first_week) {
       const pa = m.active(prev);
       let continuing = 0, reactivated = 0;
@@ -64,7 +64,7 @@ function growth_accounting(m) {
     rows.push(row);
   }
   const n = m.active(m.cur).size;
-  rows.push({ws: m.cur, label: d_label(m.cur), status: "in_progress", active: gn(n), raw: n, new: null, continuing: null, reactivated: null, lapsed: null});
+  rows.push({ws: m.cur, label: d_label(m.cur), status: "in_progress", active: gn(n), raw: n, visits: g(n, m.visits(m.cur).length), vraw: m.visits(m.cur).length, new: null, continuing: null, reactivated: null, lapsed: null});
   return rows;
 }
 
