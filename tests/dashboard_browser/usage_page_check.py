@@ -121,7 +121,7 @@ def _(t: T):
         svgs = ch.js("[...document.querySelectorAll('svg')].map(s => s.getAttribute('aria-hidden') === 'true' || (s.getAttribute('role') === 'img' && (s.getAttribute('aria-label') || '').length > 10))")
         t.check(bool(svgs) and all(svgs), f"{w}: every svg is named (role=img with a label) or hidden ({len(svgs)})")
         t.check(ch.js("document.querySelectorAll('.kpis .kpi').length") == 5 and ch.js("document.querySelectorAll('.kpis .sparkwrap svg[role=img]').length") >= 3, f"{w}: five key figures with sparklines")
-        t.check(ch.js("document.querySelectorAll('.plot').length") >= 2 and ch.js("document.querySelectorAll('.hbar').length") == 2 and ch.js("document.querySelectorAll('.ln2 path.l').length") >= 1, f"{w}: the weekly and daily charts, two hatched incomplete weeks, one line")
+        t.check(ch.js("document.querySelectorAll('.plot').length") >= 2 and ch.js("document.querySelectorAll('.hbar').length") == 4 and ch.js("document.querySelectorAll('.ln2 path.l').length") >= 1, f"{w}: the weekly (people and visits) and daily charts, two hatched incomplete weeks in each weekly chart, one line")
         t.check(ch.js("document.querySelectorAll('.hbars').length") >= 6 and ch.js("document.querySelectorAll('.hm .c').length") >= 40 and ch.js("document.querySelectorAll('.ch .cc').length") >= 5 and ch.js("document.querySelectorAll('.sb').length") >= 5, f"{w}: bars, the day-and-hour map, the cohort grid and stacked bars are drawn")
         t.check(ch.js("document.querySelectorAll('details.vd > summary').length") >= 12, f"{w}: the disclosures exist")
     t.check(ch.js("document.querySelectorAll('script').length - document.querySelectorAll('script[data-harness]').length") == 0, "the page has no script")
@@ -314,6 +314,18 @@ def _(t: T):
         ch.cmd("Input.dispatchKeyEvent", type=typ, key="Tab", code="Tab", windowsVirtualKeyCode=9)
     t.check(ch.js("document.activeElement.tagName") == "SUMMARY" and n >= 12, "Tab reaches a summary first")
     t.check(ch.js("getComputedStyle(document.activeElement).outlineStyle") != "none", "the focus ring is drawn")
+
+@SUITE.test("usage_page_weekly_chart_toggles_between_people_and_visits")
+def _(t: T):
+    for w in (1400, 390):
+        ch = open_at(w)
+        vis = "(() => { const q = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 20; }; return [q('#p-weeks .tgp .plot'), q('#p-weeks .tgv .plot')]; })()"
+        t.check(ch.js(vis) == [True, False], f"{w}: People is shown first, Visits is hidden")
+        ch.js("document.getElementById('wkm-v').click()")
+        t.check(ch.js(vis) == [False, True], f"{w}: choosing Visits shows the visits chart and hides the people chart")
+        t.check(ch.js("document.querySelector('#p-weeks .tgv .plot').getAttribute('aria-label').startsWith('Visits per Sunday-to-Saturday week')") and ch.js("document.querySelector('#p-weeks .tgp .plot').getAttribute('aria-label').startsWith('People per Sunday-to-Saturday week')"), f"{w}: each chart is named by its measure")
+        t.check(ch.js("!document.querySelector('#p-weeks .tgv .band') && !!document.querySelector('#p-weeks .tgp .band')"), f"{w}: the usual range is drawn for people only")
+        t.check(ch.js("[...document.querySelectorAll('#weeks thead th')].map(h => h.textContent).includes('Visits')"), f"{w}: the data table has a Visits column")
 
 
 if __name__ == "__main__":
