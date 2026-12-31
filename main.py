@@ -30,7 +30,7 @@ from src.ingestion.jira_client import JiraClient
 from src.ingestion.people_registry import PeopleRegistry
 from src.messaging.formatter import MessageFormatter
 from src.messaging.managerial_summary import ManagerialSummaryReporter
-from src.messaging.pr_waiting import drafts_from_repo, fetch_headcount, headcount_from_repo, load_rows as load_pr_rows, waiting_by_project as pr_waiting_by_project
+from src.messaging.pr_waiting import load_counts as load_pr_counts
 from src.models import JiraUser
 from src.rules.engine import RuleEngine
 from src.scheduler.runner import AlertScheduler
@@ -216,46 +216,20 @@ def build_managerial_reporter(
     )
 
     pr_cfg = ms_cfg.get("pr_waiting", {}) or {}
-    pr_waiting = None
-    pr_waiting_asof = None
+    pr_counts = None
     if pr_cfg.get("enabled"):
-        # Runs entirely on GitHub: the dashboard's data file is read from the private
-        # pipeline repo with a read-only token (PR_DATA_TOKEN). PR_ROWS_FILE is only a local override.
-        data = load_pr_rows(
-            path=os.environ.get("PR_ROWS_FILE"),
+        # Delivery Pulse's own counts, read from the private pipeline repo with a read-only token
+        # (PR_DATA_TOKEN). PR_COUNTS_FILE is only a local override.
+        pr_counts = load_pr_counts(
+            path=os.environ.get("PR_COUNTS_FILE"),
             repo=pr_cfg.get("data_repo"),
             ref=pr_cfg.get("data_ref", "data"),
+            file=pr_cfg.get("counts_file", "dp_pr_waiting.json"),
             token=os.environ.get("PR_DATA_TOKEN"),
         )
-        # Headcount, freshest source first: the Otel Power BI model with a service principal (if configured),
-        # else the file the daily cloud refresh task writes (must be under 48 h old). PR_HEADCOUNT_FILE is a
-        # local-testing override only.
-        headcount = None
-        if data:
-            if os.environ.get("PR_HEADCOUNT_FILE"):
-                headcount = load_pr_rows(path=os.environ["PR_HEADCOUNT_FILE"])
-            else:
-                headcount = fetch_headcount(
-                    os.environ.get("PBI_TENANT_ID"), os.environ.get("PBI_CLIENT_ID"),
-                    os.environ.get("PBI_CLIENT_SECRET"), os.environ.get("PBI_DATASET_ID"),
-                    os.environ.get("PBI_WORKSPACE_ID"),
-                ) or headcount_from_repo(
-                    pr_cfg.get("data_repo"), pr_cfg.get("headcount_ref", "claude/otel-headcount"),
-                    pr_cfg.get("headcount_file", "otel_wfm_headcount.json"),
-                    os.environ.get("PR_DATA_TOKEN"), int(pr_cfg.get("headcount_max_age_hours", 48)),
-                )
-        if data:
-            drafts = drafts_from_repo(
-                pr_cfg.get("data_repo"), pr_cfg.get("data_ref", "data"),
-                pr_cfg.get("drafts_file", "open_drafts.json"), os.environ.get("PR_DATA_TOKEN"),
-            )
-            if drafts is None:
-                logger.warning("Open-drafts list unavailable - draft PRs are not excluded from the PR line")
-            pr_waiting = pr_waiting_by_project(data, headcount, days=int(pr_cfg.get("days", 7)), drafts=drafts)
-            pr_waiting_asof = data.get("asof")
-            logger.info("PR waiting counts computed for %d project(s)", len(pr_waiting))   # no figures: the Actions log is public
-        else:
+        if pr_counts is None:
             logger.warning("PR waiting data unavailable - the PR line is omitted from the summary")
+    pr_counts = pr_counts or {}
 
     return ManagerialSummaryReporter(
         engine=engine,
@@ -272,9 +246,10 @@ def build_managerial_reporter(
         custom_views=custom_views if custom_views_only else None,
         welcome_html=ms_cfg.get("custom_view_welcome"),
         welcome_state_path=alerting_cfg.get("managerial_welcome_file", ".managerial_welcome.json"),
-        pr_waiting=pr_waiting,
-        pr_waiting_asof=pr_waiting_asof,
-        pr_waiting_days=int(pr_cfg.get("days", 7)),
+        pr_waiting=pr_counts.get("counts"),
+        pr_waiting_asof=pr_counts.get("asof"),
+        pr_waiting_releases=pr_counts.get("releases"),
+        pr_waiting_days=pr_counts.get("days", 7),
         pr_dashboard_url=pr_cfg.get("dashboard_url"),
     )
 
